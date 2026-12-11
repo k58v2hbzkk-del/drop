@@ -12,12 +12,12 @@ Built for Long Tail, the Coingecko API × Superteam hackathon on Solana, Seeker 
 
 ## Try it
 
+Drop runs on Solana mainnet with real money. A drop can be as small as about $1.
+
 1. Download the APK: [drop.apk (latest release)](https://github.com/k58v2hbzkk-del/drop/releases/latest/download/drop.apk). It installs on any Android 10+ phone, Seeker included. Allow "install unknown apps" when Android asks.
-2. Open Drop. It starts in **Test mode** (Solana devnet), so you can try everything without real money.
-3. Connect a wallet (Seed Vault on Seeker, or Phantom / Solflare on any Android phone, set to devnet for Test mode).
-4. **Make** tab: tap **Get free test SOL**, pick an amount and how many people can claim, write a clue, and **Make a drop** where you're standing.
-5. **Home** tab: your drop shows up with its distance. Open it, walk within 40 m, and **Claim**. The phone taps faster the closer you get.
-6. Switch to **Mainnet** on the **Me** tab to drop real SOL, USDC or SKR.
+2. Open Drop and connect a wallet (Seed Vault on Seeker, or Phantom / Solflare on any Android phone). You need a little SOL: the amount you drop plus a small fee that lets every finder claim for free (about 0.001 SOL for a SOL drop, about 0.007 SOL for a USDC or SKR drop with 3 finders).
+3. **Make** tab: pick SOL, USDC or SKR, tap the smallest amount (about $1 in your currency), choose how many people can claim, write a clue, and **Make a drop** where you're standing.
+4. **Home** tab: live drops show nearest first. Open one, walk within 40 m, and **Claim**. The phone taps faster the closer you get. You can't claim your own drop, so ask a friend with a second phone or wallet.
 
 ## How it works
 
@@ -46,7 +46,7 @@ Coingecko data drives what you can drop and what a drop is worth. All calls happ
 - **SKR**, Seeker's own token, can be dropped alongside SOL and USDC.
 - **SPL Token and Token-2022 transfers**, associated token accounts created for the finder, and the drop wallet closed on the last claim.
 - **SPL Memo** holds each drop's and claim's data on chain.
-- Devnet for Test mode, with a built-in faucet button; mainnet for real drops.
+- Everything runs on mainnet: real SOL, USDC and SKR.
 
 ## Run it yourself
 

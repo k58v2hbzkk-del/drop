@@ -13,7 +13,7 @@ const POPULAR = ['usd', 'eur', 'gbp', 'ngn', 'inr', 'brl', 'jpy', 'kes', 'zar', 
 
 export default function Me() {
   const insets = useSafeAreaInsets()
-  const { net, setNet, vs, setVs } = useApp()
+  const { net, vs, setVs } = useApp()
   const { account, connect, disconnect } = useMobileWallet()
   const addr = account?.address.toBase58()
   const wallet = useQuery({ queryKey: ['wallet', net, addr], queryFn: () => api.wallet(net, addr!), enabled: !!addr })
@@ -88,30 +88,6 @@ export default function Me() {
             {err}
           </T>
         )}
-
-        <Card style={{ gap: 12 }}>
-          <T w="b" size={15}>
-            Mode
-          </T>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Pressable onPress={() => setNet('devnet')} style={{ flex: 1, padding: 14, borderRadius: 18, backgroundColor: net === 'devnet' ? C.ink : C.card, gap: 2 }}>
-              <T w="b" size={14} color={net === 'devnet' ? '#fff' : C.ink}>
-                Test mode
-              </T>
-              <T size={11} color={net === 'devnet' ? '#A1A1AA' : C.muted}>
-                Devnet · free test SOL
-              </T>
-            </Pressable>
-            <Pressable onPress={() => setNet('mainnet')} style={{ flex: 1, padding: 14, borderRadius: 18, backgroundColor: net === 'mainnet' ? C.ink : C.card, gap: 2 }}>
-              <T w="b" size={14} color={net === 'mainnet' ? '#fff' : C.ink}>
-                Real drops
-              </T>
-              <T size={11} color={net === 'mainnet' ? '#A1A1AA' : C.muted}>
-                Mainnet · real money
-              </T>
-            </Pressable>
-          </View>
-        </Card>
 
         <Card style={{ gap: 12 }}>
           <T w="b" size={15}>
