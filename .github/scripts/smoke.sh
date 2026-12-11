@@ -25,6 +25,6 @@ adb shell input tap $HX $HY; sleep 6; alive "Hunt again"; sees "Money hidden nea
 OPEN=$(center "Open map"); echo "Open map at $OPEN"
 if [ -n "$OPEN" ]; then read OX OY <<<"$OPEN"; adb shell input tap $OX $OY; sleep 20; alive Map; sees "worldwide"; fi
 adb logcat -d > shots/logcat.txt
-grep -n -A 40 -E "FATAL EXCEPTION|E ReactNativeJS|E AndroidRuntime" shots/logcat.txt | head -300
+grep -n -A 40 -E "FATAL EXCEPTION|E ReactNativeJS|E AndroidRuntime|\[guard\]|\[boundary\]" shots/logcat.txt | head -300
 grep -n "\[map\]" shots/logcat.txt | head -20
 exit 0
