@@ -1,0 +1,25 @@
+name: keep-awake
+# Pings the free Render servers so judges never hit a cold start.
+# Render's free plan has 750 instance hours a month per account, so the pings
+# only run while they matter: Drop until results day, Slice during judging.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping
+        run: |
+          now=$(date -u +%s)
+          drop_end=$(date -u -d '2026-12-23T00:00:00Z' +%s)
+          slice_start=$(date -u -d '2026-12-15T00:00:00Z' +%s)
+          slice_end=$(date -u -d '2026-12-23T00:00:00Z' +%s)
+          if [ "$now" -lt "$drop_end" ]; then
+            curl -s -o /dev/null -w "drop-api %{http_code} %{time_total}s\n" --max-time 90 https://drop-api-qpbl.onrender.com/api/health || true
+          fi
+          if [ "$now" -ge "$slice_start" ] && [ "$now" -lt "$slice_end" ]; then
+            curl -s -o /dev/null -w "slice %{http_code} %{time_total}s\n" --max-time 90 https://slice-kjgf.onrender.com/api/health || true
+          fi
