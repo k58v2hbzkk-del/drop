@@ -8,6 +8,9 @@ on:
       tag:
         description: Release tag to test (e.g. v1.0.5)
         required: true
+      script:
+        description: full (every screen and flow) or amount (quick check of the amount chips)
+        default: full
 
 permissions:
   contents: read
@@ -34,6 +37,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Build Solana's test wallet
+        if: inputs.script != 'amount'
         continue-on-error: true
         run: |
           git clone --depth 1 https://github.com/solana-mobile/mobile-wallet-adapter mwa
@@ -52,7 +56,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: bash .github/scripts/smoke.sh; bash .github/scripts/e2e.sh
+          script: if [ "${{ inputs.script }}" = amount ]; then bash .github/scripts/amount.sh; else bash .github/scripts/smoke.sh; bash .github/scripts/e2e.sh; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
