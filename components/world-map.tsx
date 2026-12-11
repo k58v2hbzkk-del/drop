@@ -111,7 +111,6 @@ export function WorldMap({
 function page(initial: string) {
   return `<!doctype html><html><head>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css">
 <style>
 html,body,#map{margin:0;height:100%;width:100%;background:radial-gradient(circle at 50% 45%,#2a1a10 0%,#0b0b0c 70%);font-family:-apple-system,Roboto,sans-serif}
 .pin{display:flex;align-items:center;gap:5px;padding:5px 9px 5px 5px;border-radius:16px;background:${C.ink};color:#fff;font-weight:800;font-size:12px;box-shadow:0 4px 12px rgba(0,0,0,.35);white-space:nowrap;cursor:pointer;border:2px solid #fff}
@@ -124,20 +123,30 @@ html,body,#map{margin:0;height:100%;width:100%;background:radial-gradient(circle
 <script>
 var S=${initial};
 function post(o){try{window.ReactNativeWebView.postMessage(JSON.stringify(o))}catch(e){}}
-window.onerror=function(m){post({type:'error',detail:String(m)})};
+var isReady=false;
+window.onerror=function(m){if(!isReady)console.log('map page error',m)};
+var tried=0;
+// Newest MapLibre (globe view) first; phones with an old built-in web view get MapLibre 1, a flat world map.
+var LIBS=[['https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.js','https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css'],['https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js','https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css'],['https://cdn.jsdelivr.net/npm/maplibre-gl@1.15.3/dist/maplibre-gl.js','https://cdn.jsdelivr.net/npm/maplibre-gl@1.15.3/dist/maplibre-gl.css']];
+function next(){ if(window.maplibregl){boot();return}
+  if(tried>=LIBS.length){post({type:'error',detail:'map library did not load'});return}
+  var l=LIBS[tried++];var c=document.createElement('link');c.rel='stylesheet';c.href=l[1];document.head.appendChild(c);
+  var s=document.createElement('script');s.src=l[0];s.onload=next;s.onerror=next;document.head.appendChild(s)}
 function boot(){
-  if(!window.maplibregl){post({type:'error',detail:'map library did not load'});return}
   var start=S.me?[S.me.lng,S.me.lat]:[10,15];
   var map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:start,zoom:S.focusId?13:1.4,attributionControl:{compact:true},interactive:S.interactive,renderWorldCopies:false});
   var markers={},meMarker=null,touched=false,spinning=false;
-  map.on('style.load',function(){
+  var styled=false;
+  function onStyle(){ if(styled)return; styled=true;
     try{map.setProjection({type:'globe'})}catch(e){}
     try{map.setSky({'atmosphere-blend':['interpolate',['linear'],['zoom'],0,1,5,1,7,0]})}catch(e){}
     map.addSource('walk',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
     map.addLayer({id:'walk',type:'line',source:'walk',paint:{'line-color':'${C.orange}','line-width':4,'line-dasharray':[1.2,1.4]},layout:{'line-cap':'round'}});
-    draw(true);post({type:'ready'});
-  });
-  map.on('error',function(e){post({type:'error',detail:(e&&e.error&&e.error.message)||'map error'})});
+    draw(true);isReady=true;post({type:'ready'});
+  }
+  map.on('style.load',onStyle);map.on('load',onStyle);
+  setTimeout(function(){if(!isReady)post({type:'error',detail:'map timed out'})},25000);
+  map.on('error',function(e){if(!isReady)console.log('map error',e&&e.error&&e.error.message)});
   ['mousedown','touchstart','wheel','dragstart'].forEach(function(ev){map.on(ev,function(){touched=true})});
   function spinStep(){ if(!S.spin||touched||S.focusId||map.getZoom()>3){spinning=false;return}
     spinning=true;var c=map.getCenter();c.lng-=6;map.easeTo({center:c,duration:1000,easing:function(n){return n}});}
@@ -165,7 +174,6 @@ function boot(){
   window.dropLocate=function(){if(S.me){touched=true;map.flyTo({center:[S.me.lng,S.me.lat],zoom:15,duration:2200})}};
   window.dropWorld=function(){touched=false;map.flyTo({zoom:1.4,duration:1800});setTimeout(spinStep,1900)};
 }
-function load(src,next){var s=document.createElement('script');s.src=src;s.onload=boot;s.onerror=next;document.head.appendChild(s)}
-load('https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.js',function(){load('https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js',function(){post({type:'error',detail:'map library did not load'})})});
+next();
 </script></body></html>`
 }
