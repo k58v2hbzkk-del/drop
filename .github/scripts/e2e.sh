@@ -102,9 +102,9 @@ SPOT_TEXT=$(texts); echo "make: $SPOT_TEXT"
 up; sleep 1
 # Smallest amount chip, then top up with test SOL if needed, then drop.
 dump; CHIP=$(tr '>' '\n' < /tmp/ui.xml | grep -oE 'text="(NGN|₦|\$)[^"]*"' | head -1); echo "chip $CHIP"
-stapre "₦[0-9,.]+|\\$[0-9,.]+|NGN ?[0-9,.]+" ; sleep 2
+stapre '[₦$][0-9,.]+|NGN ?[0-9,.]+' ; sleep 2
 up
-if stapre "Get free test SOL"; then sleep 25; fi
+for t in 1 2 3; do if stapre "Get free test SOL"; then sleep 25; texts | grep -q "faucet is busy" || break; sleep 40; else break; fi; done
 stapre "A hint, e.g. under the big mango tree[^\"]*" && { sleep 1; adb shell input text "e2e%stest"; sleep 1; kbd; }
 echo "before drop: $(texts)"; shot make-ready
 if stapre "Drop [^\"]*[0-9][^\"]*"; then
@@ -130,6 +130,16 @@ if [ -n "$ID" ] && [ "$ID" != null ]; then
   alive claim
 else
   echo "NO DROP FROM THIS TEST TO CLAIM (the make step did not finish)"
+  # Still run the claim up to the wallet on any live test drop, then DECLINE, so nobody's drop is taken.
+  read -r ID LAT LNG <<<"$(echo "$J" | jq -r '[.drops[] | select(.status=="live" and .remainingSlots>0)][0] | "\(.id) \(.lat) \(.lng)"' 2>/dev/null)"
+  if [ -n "$ID" ] && [ "$ID" != null ]; then
+    echo "claim up to the wallet (decline) on $ID"
+    geo "$LAT" "$LNG"
+    adb shell am start -W -a android.intent.action.VIEW -d "drop://drop/$ID" $APP >/dev/null; sleep 12; geo "$LAT" "$LNG"; sleep 6
+    adb shell input swipe 540 1800 540 900 300; sleep 2
+    if tapre "Claim it"; then wallet decline; sleep 6; echo "after declined claim: $(texts)"; else echo "hunt: $(texts)"; fi
+    alive "claim declined"
+  fi
 fi
 
 echo "===== 7. Real money path up to the wallet, then decline (nothing is spent)"
@@ -140,7 +150,7 @@ adb shell input swipe 540 600 540 1600 300; sleep 1
 if tapre "Connect wallet"; then wallet approve; sleep 5; fi
 alive "mainnet connect"; echo "me mainnet: $(texts)"
 adb shell input tap $PX $PY; sleep 6; alive "make mainnet"
-up; stapre "₦[0-9,.]+|\\$[0-9,.]+|NGN ?[0-9,.]+"; sleep 2; up
+up; stapre '[₦$][0-9,.]+|NGN ?[0-9,.]+'; sleep 2; up
 if stapre "Drop [^\"]*[0-9][^\"]*"; then wallet decline; sleep 6; fi
 alive "mainnet drop declined"; echo "make mainnet after: $(texts)"; shot mainnet-declined
 # Back to test mode so the next run starts clean.
