@@ -14,7 +14,15 @@ adb shell pm clear $APP >/dev/null 2>&1; adb shell pm grant $APP android.permiss
 geo() { for i in 1 2 3; do adb emu geo fix "$2" "$1" >/dev/null; sleep 1; done; }  # geo LAT LNG
 geo 6.5244 3.3792
 
-dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null; }
+dump() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
+  # The emulator's own launcher sometimes hangs on Android 14 and covers the screen: press Wait and look again.
+  if grep -q "isn't responding" /tmp/ui.xml; then
+    local w; w=$(tr '>' '\n' < /tmp/ui.xml | grep -E 'text="(Wait|WAIT)"' | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]*' | paste -sd' ')
+    if [ -n "$w" ]; then read -r a1 b1 a2 b2 <<<"$w"; adb shell input tap $(( (a1 + a2) / 2 )) $(( (b1 + b2) / 2 )); echo "dismissed launcher hang"; sleep 2; fi
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
+  fi
+}
 texts() { dump; tr '>' '\n' < /tmp/ui.xml | grep -o 'text="[^"]\+"' | sed 's/^text=//' | paste -sd'|' | cut -c1-900; }
 tapre() { # tap the first node whose whole text matches the ERE $1
   dump
@@ -48,13 +56,14 @@ tabs() {
   [ -z "$HX" ] && { HX=363; HY=1956; MX=792; MY=1956; }
   PX=$(( (HX + MX) / 2 )); PY=$HY
 }
-launch() { adb shell am force-stop $APP; adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 18; tabs; }
-up() { adb shell input swipe 540 1500 540 500 300; sleep 1; }
+launch() { adb shell am force-stop $APP; adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 18; dump; tabs; }
+up() { adb shell input swipe 540 1500 540 500 300; sleep 3; }  # wait for the scroll to stop, or the next tap only stops it
 stapre() { # tap, scrolling down the page up to 4 times to find it
   for i in 1 2 3 4 5; do tapre "$1" && return 0; up; done; return 1
 }
 kbd() { adb shell dumpsys input_method | grep -q "mInputShown=true" && { adb shell input keyevent KEYCODE_BACK; sleep 1; echo "closed keyboard"; }; }
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
+totop() { for i in 1 2 3 4; do adb shell input swipe 540 500 540 1700 200; done; sleep 3; }
 
 echo "===== 1. Test mode, connect wallet"
 launch; alive launch
@@ -169,14 +178,16 @@ if stapre "Search a token or paste its address"; then
     stapre "Use SOL, USDC or SKR instead"; sleep 3; alive "back to SOL"
   fi
 fi
-# A token that fails the check must show Blocked: paste a fresh address with no pools.
-adb shell input tap $HX $HY; sleep 4; adb shell input tap $PX $PY; sleep 5; up
+# Paste an address that isn't a real token: the app must say so, not crash.
+adb shell input tap $HX $HY; sleep 4; adb shell input tap $PX $PY; sleep 5; totop
 if stapre "Search a token or paste its address"; then
   adb shell input text Fake1111111111111111111111111111111111111; sleep 8; kbd
   echo "bad address: $(texts)"; alive "bad token address"
 fi
 adb shell input tap $HX $HY; sleep 5; alive "hunt mainnet"
-stapre "Other tokens"; sleep 3; alive "other tokens chip"; echo "hunt other: $(texts)"
+dump; SKRY=$(tr '>' '\n' < /tmp/ui.xml | grep 'text="SKR"' | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]*' | sed -n 2p)
+[ -n "$SKRY" ] && adb shell input swipe 900 $((SKRY + 20)) 200 $((SKRY + 20)) 300; sleep 2
+tapre "Other tokens"; sleep 3; alive "other tokens chip"; echo "hunt other: $(texts)"
 # Back to test mode so the next run starts clean.
 adb shell input tap $MX $MY; sleep 3; up; tapre "Test mode"
 

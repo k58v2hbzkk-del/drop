@@ -124,7 +124,7 @@ export async function safetyOf(mint: string): Promise<Safety> {
   }
 }
 
-export type TokenHit = { mint: string; symbol: string; name: string; image?: string; priceUsd: number; change24h: number | null; liquidityUsd: number }
+export type TokenHit = { mint: string; symbol: string; name: string; image?: string; priceUsd: number; change24h: number | null; liquidityUsd: number; listed?: boolean }
 
 const WSOL = 'So11111111111111111111111111111111111111112'
 
@@ -166,5 +166,27 @@ export async function searchTokens(query: string): Promise<TokenHit[]> {
   const r = q
     ? await cg<any>('/onchain/search/pools', { query: q, network: 'solana', include: 'base_token' }, 120)
     : await cg<any>('/onchain/networks/solana/trending_pools', { include: 'base_token', duration: '24h' }, 300)
-  return tokensFromPools(r).slice(0, 20)
+  const hits = tokensFromPools(r).slice(0, 30)
+  if (!hits.length) return hits
+  // A pool's reserve counts both sides, so a fake token paired with real SOL can look rich.
+  // Rank by the token's own liquidity across all its Solana pools, the same number the safety check uses.
+  try {
+    const m = await cg<any>(`/onchain/networks/solana/tokens/multi/${hits.map((h) => h.mint).join(',')}`, {}, 300)
+    const own = new Map<string, any>()
+    for (const t of m?.data ?? []) if (t?.attributes?.address) own.set(t.attributes.address, t.attributes)
+    for (const h of hits) {
+      const t = own.get(h.mint)
+      if (!t) continue
+      const liq = Number(t.total_reserve_in_usd)
+      if (Number.isFinite(liq)) h.liquidityUsd = liq
+      if (t.coingecko_coin_id) h.listed = true
+      if (!h.image && t.image_url && t.image_url !== 'missing.png') h.image = t.image_url
+    }
+  } catch {
+    // Keep the pool numbers if this call fails; the safety check still runs before any drop.
+  }
+  return hits
+    .filter((h) => h.liquidityUsd >= 1000)
+    .sort((x, y) => Number(!!y.listed) - Number(!!x.listed) || y.liquidityUsd - x.liquidityUsd)
+    .slice(0, 20)
 }
