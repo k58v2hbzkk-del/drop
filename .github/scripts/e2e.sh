@@ -53,6 +53,7 @@ up() { adb shell input swipe 540 1500 540 500 300; sleep 1; }
 stapre() { # tap, scrolling down the page up to 4 times to find it
   for i in 1 2 3 4 5; do tapre "$1" && return 0; up; done; return 1
 }
+kbd() { adb shell dumpsys input_method | grep -q "mInputShown=true" && { adb shell input keyevent KEYCODE_BACK; sleep 1; echo "closed keyboard"; }; }
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
 
 echo "===== 1. Test mode, connect wallet"
@@ -89,14 +90,14 @@ stapre "Pick on map"; sleep 25; alive picker; shot picker
 tapre "Search a country, state, LGA or street" || adb shell input tap 600 200
 sleep 1; adb shell input text "Wuse%sAbuja"; sleep 6; echo "search: $(texts)"; shot search
 adb shell input keyevent KEYCODE_BACK; sleep 1
-tapre "Wuse.*" || true; sleep 6
+tapre "Wuse[^\"]*" || true; sleep 6; kbd
 for i in 1 2 3 4 5; do
   dump; grep -q 'text="Drop it here"' /tmp/ui.xml && break
   adb shell input tap 540 1000; sleep 4
 done
 echo "picker: $(texts)"; shot picker-zoomed
-tapre "Drop it here"; sleep 4; alive "drop it here"
-waitfor "Picked on the map.*" 10
+kbd; tapre "Drop it here"; sleep 4; alive "drop it here"
+waitfor "Picked on the map[^\"]*" 10
 SPOT_TEXT=$(texts); echo "make: $SPOT_TEXT"
 up; sleep 1
 # Smallest amount chip, then top up with test SOL if needed, then drop.
@@ -104,9 +105,9 @@ dump; CHIP=$(tr '>' '\n' < /tmp/ui.xml | grep -oE 'text="(NGN|₦|\$)[^"]*"' | h
 stapre "₦[0-9,.]+|\\$[0-9,.]+|NGN ?[0-9,.]+" ; sleep 2
 up
 if stapre "Get free test SOL"; then sleep 25; fi
-stapre "A hint, e.g. under the big mango tree.*" && { sleep 1; adb shell input text "e2e%stest"; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+stapre "A hint, e.g. under the big mango tree[^\"]*" && { sleep 1; adb shell input text "e2e%stest"; sleep 1; kbd; }
 echo "before drop: $(texts)"; shot make-ready
-if stapre "Drop .*[0-9].*"; then
+if stapre "Drop [^\"]*[0-9][^\"]*"; then
   wallet approve
   waitfor "Dropped\\." 90 && DROPPED=1; shot dropped
   alive "make a drop"
@@ -140,7 +141,7 @@ if tapre "Connect wallet"; then wallet approve; sleep 5; fi
 alive "mainnet connect"; echo "me mainnet: $(texts)"
 adb shell input tap $PX $PY; sleep 6; alive "make mainnet"
 up; stapre "₦[0-9,.]+|\\$[0-9,.]+|NGN ?[0-9,.]+"; sleep 2; up
-if stapre "Drop .*[0-9].*"; then wallet decline; sleep 6; fi
+if stapre "Drop [^\"]*[0-9][^\"]*"; then wallet decline; sleep 6; fi
 alive "mainnet drop declined"; echo "make mainnet after: $(texts)"; shot mainnet-declined
 # Back to test mode so the next run starts clean.
 adb shell input tap $MX $MY; sleep 3; up; tapre "Test mode"

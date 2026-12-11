@@ -1,6 +1,6 @@
 import { router } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { Keyboard, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
 import { useApp } from '@/lib/state'
@@ -137,6 +137,7 @@ export default function Pick() {
           disabled={!closeEnough || !center}
           onPress={() => {
             if (!center) return
+            Keyboard.dismiss()
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
             setSpot({
               lat: center.lat,

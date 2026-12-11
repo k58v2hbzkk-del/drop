@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, TextInput, View } from 'react-native'
+import { ActivityIndicator, Keyboard, Pressable, TextInput, View } from 'react-native'
 import { Icon, T } from '@/components/ui'
 import { C } from '@/constants/theme'
 import { Area, areaParts, Place, searchPlaces, whereIs } from '@/lib/geo'
@@ -63,6 +63,8 @@ export function PlaceSearch({
         <Icon name="search" size={18} color={C.muted} />
         <TextInput
           value={q}
+          autoCorrect={false}
+          onSubmitEditing={() => res[0] && (Keyboard.dismiss(), onPick(res[0]), setQ(''), setRes([]))}
           onChangeText={setQ}
           placeholder="Search a country, state, LGA or street"
           placeholderTextColor={C.faint}
@@ -99,6 +101,7 @@ export function PlaceSearch({
               <Pressable
                 key={`${p.lat},${p.lng},${i}`}
                 onPress={() => {
+                  Keyboard.dismiss()
                   onPick(p)
                   setQ('')
                   setRes([])
