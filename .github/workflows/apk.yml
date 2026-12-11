@@ -1,0 +1,60 @@
+# Builds the installable Android APK on every push and attaches it to a GitHub release.
+# No secrets are used: the app only needs the public URL of the Drop API.
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['server/**', '**.md', 'docs/**', 'render.yaml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_PUBLIC_API_URL: https://drop-api.onrender.com
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - name: Generate the native Android project
+        run: npx expo prebuild --platform android --no-install
+      - name: Build release APK (arm64 phones + x86_64 emulators)
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk out/drop.apk
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drop-apk
+          path: out/drop.apk
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Drop v1.0.${{ github.run_number }}
+          body: |
+            Install `drop.apk` on any Android phone or emulator (Seeker included).
+            Built from ${{ github.sha }}.
+          files: out/drop.apk
+          make_latest: true
