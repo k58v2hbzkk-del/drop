@@ -25,7 +25,8 @@ Drop has two modes, switched in the **Me** tab:
 ## How it works
 
 - **Make a drop:** the app reads your GPS (fake-location apps are refused), the server builds one transaction that moves your tokens into a fresh wallet for that drop and writes the drop's details (place, amount, number of claims, clue) into an on-chain memo. You sign and send it with Mobile Wallet Adapter.
-- **Find a drop:** the home screen lists live drops nearest first, valued in your own currency. The hunt screen has a compass arrow and hot/cold haptics.
+- **Find a drop:** the home screen shows a turning globe with every drop on it and lists live drops nearest first, valued in your own currency. Tap the globe for a full-screen world map that flies to you and pins each drop at its exact spot. The hunt screen switches between a compass radar with hot/cold haptics and a map that draws your walk to the drop.
+- **The map** is a real worldwide street map: OpenStreetMap data served by [OpenFreeMap](https://openfreemap.org) and drawn with [MapLibre](https://maplibre.org) in globe view. It needs no API key.
 - **Claim:** when you're inside the radius, your wallet signs a short message with the drop id, your position and the time. The server checks the signature, the distance and (if the drop asks for it) your Seeker Genesis Token, then pays you from the drop wallet. The drop wallet pays the fee, so the finder needs no SOL. The last claimer gets the leftover rent back too.
 - **Everything is on chain:** drops and claims are read back from Solana memos, so the server keeps no database. Each claim links to Solscan.
 
