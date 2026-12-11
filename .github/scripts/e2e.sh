@@ -11,7 +11,6 @@ mkdir -p shots
 adb shell pm grant $APP android.permission.ACCESS_FINE_LOCATION
 adb shell pm grant $APP android.permission.ACCESS_COARSE_LOCATION
 adb shell pm clear $APP >/dev/null 2>&1; adb shell pm grant $APP android.permission.ACCESS_FINE_LOCATION; adb shell pm grant $APP android.permission.ACCESS_COARSE_LOCATION
-adb logcat -c
 geo() { for i in 1 2 3; do adb emu geo fix "$2" "$1" >/dev/null; sleep 1; done; }  # geo LAT LNG
 geo 6.5244 3.3792
 
@@ -102,6 +101,7 @@ dump; CHIP=$(tr '>' '\n' < /tmp/ui.xml | grep -oE 'text="(NGN|₦|\$)[^"]*"' | h
 tapre "₦[0-9,.]+|\\$[0-9,.]+|NGN ?[0-9,.]+" ; sleep 2
 up
 if tapre "Get free test SOL"; then sleep 25; fi
+tapre "A hint, e.g. under the big mango tree.*" && { sleep 1; adb shell input text "e2e%stest"; adb shell input keyevent KEYCODE_BACK; sleep 1; }
 echo "before drop: $(texts)"; shot make-ready
 if tapre "Drop .*[0-9].*"; then
   wallet approve
@@ -113,17 +113,19 @@ fi
 
 echo "===== 6. Claim a drop in test mode"
 J=$(curl -fsS "$API/api/drops?net=devnet&vs=usd" || true)
-echo "$J" | jq -c '[.drops[] | {id, status, remainingSlots, lat, lng, sgt}] | .[0:5]' 2>/dev/null
-read -r ID LAT LNG <<<"$(echo "$J" | jq -r '[.drops[] | select(.status=="live" and .remainingSlots>0 and (.sgt|not))][0] | "\(.id) \(.lat) \(.lng)"' 2>/dev/null)"
+echo "$J" | jq -c '[.drops[] | {id, status, remainingSlots, lat, lng, note}] | .[0:5]' 2>/dev/null
+# Only claim the drop this test just made (note "e2e test"), never someone else's.
+read -r ID LAT LNG <<<"$(echo "$J" | jq -r '[.drops[] | select(.status=="live" and .remainingSlots>0 and .note=="e2e test")][0] | "\(.id) \(.lat) \(.lng)"' 2>/dev/null)"
 if [ -n "$ID" ] && [ "$ID" != null ]; then
   echo "claiming $ID at $LAT,$LNG"
   geo "$LAT" "$LNG"
   adb shell am start -W -a android.intent.action.VIEW -d "drop://drop/$ID" $APP >/dev/null; sleep 12; geo "$LAT" "$LNG"; sleep 6
   alive "open drop"; echo "hunt: $(texts)"; shot hunt
-  if tapre "Claim it"; then wallet approve; sleep 4; waitfor "You found it.*|You got it.*|Found.*|.*claimed.*" 60; shot claimed; echo "after claim: $(texts)"; fi
+  adb shell input swipe 540 1800 540 900 300; sleep 2
+  if tapre "Claim it"; then wallet approve; sleep 4; waitfor "You found it" 60; shot claimed; echo "after claim: $(texts)"; else echo "hunt after scroll: $(texts)"; fi
   alive claim
 else
-  echo "NO LIVE DEVNET DROP TO CLAIM"
+  echo "NO DROP FROM THIS TEST TO CLAIM (the make step did not finish)"
 fi
 
 echo "===== 7. Real money path up to the wallet, then decline (nothing is spent)"
