@@ -5,7 +5,7 @@ name: Build APK
 on:
   push:
     branches: [main]
-    paths-ignore: ['server/**', '**.md', 'docs/**', 'render.yaml']
+    paths-ignore: ['server/**', '**.md', 'docs/**', 'render.yaml', '.github/scripts/**', '.github/workflows/smoke.yml']
   workflow_dispatch:
 
 permissions:

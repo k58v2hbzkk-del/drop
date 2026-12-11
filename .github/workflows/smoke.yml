@@ -13,6 +13,10 @@ permissions:
 
 jobs:
   smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 34]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -21,18 +25,20 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - uses: actions/checkout@v4
       - name: Download APK
         run: curl -fsSL -o drop.apk "https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag }}/drop.apk"
       - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
+          profile: pixel_3a
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: bash -c 'set -x; mkdir -p shots; adb install -r drop.apk; adb logcat -c; adb shell monkey -p com.tajudeen.drop -c android.intent.category.LAUNCHER 1; sleep 25; adb exec-out screencap -p > shots/1-home.png; S=$(adb shell wm size | grep -o "[0-9]*x[0-9]*" | tail -1); W=${S%x*}; H=${S#*x}; D=$(adb shell wm density | grep -o "[0-9]*" | tail -1); dp(){ echo $(( $1 * D / 160 )); }; Y=$(( H - $(dp 48) - $(dp 14) - $(dp 34) )); adb shell uiautomator dump /sdcard/ui.xml; adb pull /sdcard/ui.xml shots/ui-home.xml; adb shell input tap $((W/2)) $Y; sleep 6; adb exec-out screencap -p > shots/2-make.png; adb shell pidof com.tajudeen.drop || echo "APP DIED after +"; adb shell monkey -p com.tajudeen.drop -c android.intent.category.LAUNCHER 1; sleep 15; adb shell input tap $((W/2 + $(dp 100))) $Y; sleep 6; adb exec-out screencap -p > shots/3-me.png; adb shell pidof com.tajudeen.drop || echo "APP DIED after Me"; adb logcat -d > shots/logcat.txt; grep -E "FATAL|AndroidRuntime|ReactNativeJS|Exception" shots/logcat.txt | head -200 || true'
+          script: bash .github/scripts/smoke.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke
+          name: smoke-${{ matrix.api }}
           path: shots/
