@@ -10,7 +10,7 @@ import { toByteArray } from 'react-native-quick-base64'
 import * as Haptics from 'expo-haptics'
 import { api, Asset, money, tokens } from '@/lib/api'
 import { useApp } from '@/lib/state'
-import { Attribution, Badge, Btn, Card, CrateImg, Icon, MetalCard, T } from '@/components/ui'
+import { Attribution, Badge, BusyOverlay, Btn, Card, CrateImg, Icon, MetalCard, T } from '@/components/ui'
 import { C, PEACH } from '@/constants/theme'
 
 const W = Dimensions.get('window').width
@@ -83,7 +83,7 @@ export default function Make() {
       setBusy('Approve in your wallet…')
       const { context } = await connection.getLatestBlockhashAndContext()
       const sig = (await signAndSendTransactions(tx, context.slot)) as unknown as string
-      setBusy('Hiding it…')
+      setBusy('Hiding your drop…')
       for (let i = 0; i < 40; i++) {
         const st = await connection.getSignatureStatuses([sig])
         const s = st.value[0]
@@ -143,6 +143,7 @@ export default function Make() {
 
   return (
     <View style={{ flex: 1, backgroundColor: '#fff' }}>
+      <BusyOverlay text={busy} sub={busy === 'Approve in your wallet…' ? 'Your wallet shows the exact amount before anything moves.' : busy === 'Hiding your drop…' ? 'Waiting for Solana to confirm. Usually a few seconds.' : undefined} />
       <LinearGradient colors={PEACH} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 300 }} />
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 14, paddingBottom: 150 }} keyboardShouldPersistTaps="handled">
         <View style={{ paddingHorizontal: 20, gap: 4 }}>

@@ -1,8 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient'
 import * as Haptics from 'expo-haptics'
-import { ReactNode } from 'react'
-import { ActivityIndicator, Image, Pressable, StyleProp, Text, TextProps, TextStyle, View, ViewStyle } from 'react-native'
+import { ReactNode, useEffect } from 'react'
+import { ActivityIndicator, Image, Modal, Pressable, StyleProp, Text, TextProps, TextStyle, View, ViewStyle } from 'react-native'
 import Svg, { Circle, Path, Rect } from 'react-native-svg'
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated'
 import { C, F, METAL } from '@/constants/theme'
 
 export const crate = require('@/assets/images/crate.png')
@@ -174,5 +175,90 @@ export function Dot({ color = C.orange, size = 8 }: { color?: string; size?: num
     <Svg width={size} height={size}>
       <Rect width={size} height={size} rx={size / 2} fill={color} />
     </Svg>
+  )
+}
+
+/**
+ * Full-screen "working on it" sheet, after the Parcel loading screens: the screen fades behind a
+ * soft white veil, a crate bobs inside pulsing rings, and one line says what is happening.
+ */
+export function BusyOverlay({ text, sub }: { text: string | null; sub?: string }) {
+  return (
+    <Modal visible={!!text} transparent animationType="fade" statusBarTranslucent>
+      <View style={{ flex: 1, backgroundColor: 'rgba(255,248,243,0.9)', alignItems: 'center', justifyContent: 'center', padding: 32 }}>
+        <BusyArt />
+        <T w="x" size={22} style={{ marginTop: 26, textAlign: 'center' }}>
+          {text}
+        </T>
+        {sub ? (
+          <T w="m" size={13} color={C.muted} style={{ marginTop: 6, textAlign: 'center', maxWidth: 260 }}>
+            {sub}
+          </T>
+        ) : null}
+      </View>
+    </Modal>
+  )
+}
+
+function Ring({ delay }: { delay: number }) {
+  const v = useSharedValue(0)
+  useEffect(() => {
+    v.value = withDelay(delay, withRepeat(withTiming(1, { duration: 1800, easing: Easing.out(Easing.quad) }), -1))
+  }, [])
+  const st = useAnimatedStyle(() => ({ opacity: 0.55 * (1 - v.value), transform: [{ scale: 0.5 + v.value * 0.9 }] }))
+  return <Animated.View style={[{ position: 'absolute', width: 200, height: 200, borderRadius: 100, borderWidth: 2, borderColor: C.orange }, st]} />
+}
+
+function BusyArt() {
+  const bob = useSharedValue(0)
+  useEffect(() => {
+    bob.value = withRepeat(withSequence(withTiming(-10, { duration: 600, easing: Easing.inOut(Easing.quad) }), withTiming(0, { duration: 600, easing: Easing.inOut(Easing.quad) })), -1)
+  }, [])
+  const st = useAnimatedStyle(() => ({ transform: [{ translateY: bob.value }] }))
+  return (
+    <View style={{ width: 200, height: 200, alignItems: 'center', justifyContent: 'center' }}>
+      <Ring delay={0} />
+      <Ring delay={900} />
+      <View style={{ width: 132, height: 132, borderRadius: 66, backgroundColor: C.orangeSoft, alignItems: 'center', justifyContent: 'center' }}>
+        <Animated.View style={st}>
+          <CrateImg size={96} />
+        </Animated.View>
+      </View>
+    </View>
+  )
+}
+
+/** Slanted corner tag for list cards, after the TRANSIT / DELIVERED ribbons in the parcel list. */
+export function Ribbon({ text, tone = 'orange' }: { text: string; tone?: 'orange' | 'dark' | 'grey' }) {
+  const bg = tone === 'orange' ? C.orange : tone === 'dark' ? C.ink : C.faint
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: 14, right: -34, width: 120, paddingVertical: 4, backgroundColor: bg, transform: [{ rotate: '45deg' }], alignItems: 'center' }}>
+      <T w="x" size={9} color="#fff" style={{ letterSpacing: 1.4 }}>
+        {text}
+      </T>
+    </View>
+  )
+}
+
+/** One dot per finder slot, joined by a dotted line, like a delivery tracker. Falls back to a bar for big drops. */
+export function SlotTrack({ slots, claimed }: { slots: number; claimed: number }) {
+  if (slots > 10) return <Progress value={claimed / slots} />
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {Array.from({ length: slots }).map((_, i) => {
+        const got = i < claimed
+        const next = i === claimed
+        return (
+          <View key={i} style={{ flexDirection: 'row', alignItems: 'center', flex: i === slots - 1 ? 0 : 1 }}>
+            <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: got ? C.orange : '#fff', borderWidth: 2, borderColor: got || next ? C.orange : C.faint, alignItems: 'center', justifyContent: 'center' }}>
+              {got ? <Icon name="check" size={9} color="#fff" /> : null}
+            </View>
+            {i < slots - 1 && (
+              <View style={{ flex: 1, height: 2, marginHorizontal: 3, borderTopWidth: 2, borderStyle: 'dashed', borderColor: got ? C.orange : C.faint }} />
+            )}
+          </View>
+        )
+      })}
+    </View>
   )
 }

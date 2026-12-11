@@ -11,7 +11,7 @@ import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import bs58 from 'bs58'
 import { api, claimMessage, distanceText, explorer, money, short, tokens } from '@/lib/api'
 import { useApp } from '@/lib/state'
-import { Attribution, Badge, Btn, CrateImg, Icon, Progress, T } from '@/components/ui'
+import { Attribution, Badge, BusyOverlay, Btn, CrateImg, Icon, SlotTrack, T } from '@/components/ui'
 import { C, PEACH } from '@/constants/theme'
 
 const R = 6_371_000
@@ -96,7 +96,7 @@ export default function Hunt() {
       const raw = signed[0]
       // Wallets return either the bare signature or the message with the signature appended.
       const sig = raw.length === 64 ? raw : raw.slice(raw.length - 64)
-      setBusy('Opening the drop…')
+      setBusy('Opening the crate…')
       const res = await api.claim(d.id, { net, wallet, lat: here.lat, lng: here.lng, accuracy: here.accuracy, mocked: here.mocked, ts, signature: bs58.encode(sig) })
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
       setWon({ sig: res.signature, amount: res.amount })
@@ -144,8 +144,12 @@ export default function Hunt() {
     )
   }
 
+  const walkMin = dist == null ? null : Math.max(1, Math.round(Math.max(0, dist - radius) / 80))
+  const stage = !d ? 0 : d.status === 'empty' || claimed ? 2 : inRange ? 1 : 0
+
   return (
     <View style={{ flex: 1, backgroundColor: '#fff' }}>
+      <BusyOverlay text={busy} sub={busy === 'Sign in your wallet…' ? 'This only proves it is you. No money leaves your wallet.' : busy === 'Opening the crate…' ? 'Checking you are really here, then sending it to you.' : undefined} />
       <LinearGradient colors={PEACH} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 520 }} />
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
@@ -187,6 +191,14 @@ export default function Hunt() {
           {inRange && (
             <View style={{ position: 'absolute' }}>
               <CrateImg size={92} />
+            </View>
+          )}
+          {walkMin != null && !inRange && locationStatus === 'granted' && (
+            <View style={{ position: 'absolute', top: 18, right: 6, backgroundColor: C.ink, borderRadius: 16, paddingHorizontal: 12, height: 32, flexDirection: 'row', alignItems: 'center', gap: 6, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}>
+              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.orange }} />
+              <T w="b" size={13} color="#fff">
+                {walkMin > 90 ? 'far' : `${walkMin} min walk`}
+              </T>
             </View>
           )}
         </View>
@@ -238,13 +250,32 @@ export default function Hunt() {
                   </T>
                 </View>
               ) : null}
-              <Progress value={d.claimed / d.slots} />
-              <View style={{ gap: 12 }}>
-                <Step done label="Hidden" sub={`by ${short(d.creator)} · ${ago(d.createdAt)}`} onPress={() => Linking.openURL(explorer(net, d.signature))} />
+              <View style={{ gap: 8 }}>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  {[0, 1, 2].map((i) => (
+                    <View key={i} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i <= stage ? C.orange : C.line }} />
+                  ))}
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  {['Hidden', 'You are here', 'Found'].map((l, i) => (
+                    <T key={l} w={i === stage ? 'b' : 'm'} size={12} color={i <= stage ? C.ink : C.muted}>
+                      {l}
+                    </T>
+                  ))}
+                </View>
+              </View>
+              <View style={{ backgroundColor: C.card, borderRadius: 18, padding: 14, gap: 10 }}>
+                <T w="s" size={12} color={C.muted}>
+                  FINDERS
+                </T>
+                <SlotTrack slots={d.slots} claimed={d.claimed} />
+              </View>
+              <View>
+                <Step done label="Hidden" sub={`by ${short(d.creator)} · ${ago(d.createdAt)}`} onPress={() => Linking.openURL(explorer(net, d.signature))} last={d.claims.length === 0 && d.remainingSlots === 0} />
                 {d.claims.map((c, i) => (
-                  <Step key={c.signature} done label={`Found by ${short(c.to)}`} sub={ago(c.at)} onPress={() => Linking.openURL(explorer(net, c.signature))} />
+                  <Step key={c.signature} done label={`Found by ${short(c.to)}`} sub={ago(c.at)} onPress={() => Linking.openURL(explorer(net, c.signature))} last={i === d.claims.length - 1 && d.remainingSlots === 0} />
                 ))}
-                {d.remainingSlots > 0 && <Step label={`${d.remainingSlots} still out there`} sub={`Get within ${radius} m to claim`} />}
+                {d.remainingSlots > 0 && <Step label={`${d.remainingSlots} still out there`} sub={`Get within ${radius} m to claim`} last />}
               </View>
 
               {error && (
@@ -275,13 +306,16 @@ export default function Hunt() {
   )
 }
 
-function Step({ label, sub, done, onPress }: { label: string; sub: string; done?: boolean; onPress?: () => void }) {
+function Step({ label, sub, done, onPress, last }: { label: string; sub: string; done?: boolean; onPress?: () => void; last?: boolean }) {
   return (
-    <Pressable onPress={onPress} disabled={!onPress} style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-      <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: done ? C.orange : C.line, alignItems: 'center', justifyContent: 'center' }}>
-        {done ? <Icon name="check" size={14} color="#fff" /> : <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.faint }} />}
+    <Pressable onPress={onPress} disabled={!onPress} style={{ flexDirection: 'row', gap: 12 }}>
+      <View style={{ alignItems: 'center', width: 26 }}>
+        <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: done ? C.orange : C.line, alignItems: 'center', justifyContent: 'center' }}>
+          {done ? <Icon name="check" size={14} color="#fff" /> : <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.faint }} />}
+        </View>
+        {!last && <View style={{ flex: 1, minHeight: 18, width: 0, borderLeftWidth: 2, borderStyle: 'dashed', borderColor: done ? C.orange : C.faint, marginVertical: 3 }} />}
       </View>
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, paddingBottom: last ? 0 : 12, paddingTop: 2 }}>
         <T w="s" size={14}>
           {label}
         </T>

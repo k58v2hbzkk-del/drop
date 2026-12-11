@@ -6,7 +6,7 @@ import { FlatList, Pressable, RefreshControl, TextInput, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { api, distanceText, Drop, money, tokens } from '@/lib/api'
 import { useApp } from '@/lib/state'
-import { Attribution, Badge, Btn, CrateImg, Icon, Pill, Progress, T } from '@/components/ui'
+import { Attribution, Badge, Btn, CrateImg, Icon, Pill, Ribbon, SlotTrack, T } from '@/components/ui'
 import { C, PEACH } from '@/constants/theme'
 
 type Filter = 'all' | 'near' | 'SOL' | 'USDC' | 'SKR'
@@ -80,6 +80,29 @@ export default function Home() {
               </Pressable>
             )}
 
+            <Pressable onPress={() => router.push('/make')} style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.985 : 1 }] })}>
+              <LinearGradient colors={['#1B1B1E', '#0B0B0C']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 26, padding: 18, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' }}>
+                <View style={{ position: 'absolute', right: -30, top: -30, width: 150, height: 150, borderRadius: 75, backgroundColor: C.orange, opacity: 0.18 }} />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <T w="s" size={11} color={C.orange} style={{ letterSpacing: 1.2 }}>
+                    HIDE ONE
+                  </T>
+                  <T w="x" size={19} color="#fff">
+                    Leave money where you stand
+                  </T>
+                  <T w="m" size={12} color="#A1A1AA">
+                    Friends walk there to keep it. From about $1.
+                  </T>
+                  <View style={{ alignSelf: 'flex-start', marginTop: 8, backgroundColor: C.orange, borderRadius: 16, paddingHorizontal: 14, height: 32, justifyContent: 'center' }}>
+                    <T w="b" size={13} color="#fff">
+                      Make a drop
+                    </T>
+                  </View>
+                </View>
+                <CrateImg size={92} />
+              </LinearGradient>
+            </Pressable>
+
             <View style={{ height: 50, borderRadius: 25, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 10, borderWidth: 1, borderColor: C.line }}>
               <Icon name="search" size={18} color={C.muted} />
               <TextInput value={search} onChangeText={setSearch} placeholder="Search drops" placeholderTextColor={C.muted} style={{ flex: 1, fontFamily: 'PlusJakartaSans_500Medium', fontSize: 14, color: C.ink }} />
@@ -141,9 +164,10 @@ export default function Home() {
 
 function DropRow({ d }: { d: Drop }) {
   const empty = d.status === 'empty'
+  const near = !empty && (d.distance ?? Infinity) < 500
   return (
     <Pressable onPress={() => router.push(`/drop/${d.id}`)} style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.985 : 1 }], opacity: empty ? 0.55 : 1 })}>
-      <View style={{ backgroundColor: '#fff', borderRadius: 24, padding: 16, borderWidth: 1, borderColor: C.line, gap: 14, shadowColor: '#4a2a14', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 2 }}>
+      <View style={{ backgroundColor: '#fff', borderRadius: 24, padding: 16, borderWidth: 1, borderColor: C.line, gap: 14, overflow: 'hidden', shadowColor: '#4a2a14', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 2 }}>
         <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
           <View style={{ width: 70, height: 70, borderRadius: 20, backgroundColor: C.orangeSoft, alignItems: 'center', justifyContent: 'center' }}>
             <CrateImg size={58} />
@@ -165,7 +189,7 @@ function DropRow({ d }: { d: Drop }) {
               {empty ? <Badge text="All claimed" tone="grey" /> : <Badge text={`${d.remainingSlots} of ${d.slots} left`} />}
             </View>
           </View>
-          <View style={{ alignItems: 'flex-end', gap: 4 }}>
+          <View style={{ alignItems: 'flex-end', gap: 4, marginRight: 18, marginTop: 14 }}>
             <T w="b" size={16}>
               {distanceText(d.distance)}
             </T>
@@ -174,7 +198,18 @@ function DropRow({ d }: { d: Drop }) {
             </T>
           </View>
         </View>
-        <Progress value={d.claimed / d.slots} />
+        <View style={{ gap: 8 }}>
+          <SlotTrack slots={d.slots} claimed={d.claimed} />
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <T w="m" size={11} color={C.muted}>
+              Hidden
+            </T>
+            <T w="m" size={11} color={C.muted}>
+              {d.claimed} of {d.slots} found
+            </T>
+          </View>
+        </View>
+        <Ribbon text={empty ? 'CLAIMED' : near ? 'NEARBY' : 'LIVE'} tone={empty ? 'grey' : near ? 'orange' : 'dark'} />
       </View>
     </Pressable>
   )
