@@ -33,7 +33,7 @@ function guessCurrency(): string {
 }
 
 export function AppStateProvider({ children }: PropsWithChildren) {
-  // Drop runs on Solana mainnet with real money. Devnet is kept in the code for local development only.
+  // Real money (mainnet) by default. Anyone can switch to test mode (devnet) in Me to try it for free.
   const [net, setNetState] = useState<Net>('mainnet')
   const [vs, setVsState] = useState<string>(guessCurrency())
   const [here, setHere] = useState<Here | null>(null)
@@ -44,7 +44,7 @@ export function AppStateProvider({ children }: PropsWithChildren) {
     AsyncStorage.multiGet(['drop.net', 'drop.vs']).then((rows) => {
       const n = rows[0][1]
       const v = rows[1][1]
-      if (n === 'devnet' && __DEV__) setNetState(n)
+      if (n === 'mainnet' || n === 'devnet') setNetState(n)
       if (v) setVsState(v)
     })
   }, [])

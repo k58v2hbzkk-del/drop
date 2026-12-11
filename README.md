@@ -12,12 +12,15 @@ Built for Long Tail, the Coingecko API × Superteam hackathon on Solana, Seeker 
 
 ## Try it
 
-Drop runs on Solana mainnet with real money. A drop can be as small as about $1.
+Drop has two modes, switched in the **Me** tab:
+
+- **Real money** (default): Solana mainnet. A drop can be as small as about $1.
+- **Test mode**: Solana devnet. The app gives you free test SOL, and you can claim your own drop, so one phone is enough to try the whole flow.
 
 1. Download the APK: [drop.apk (latest release)](https://github.com/k58v2hbzkk-del/drop/releases/latest/download/drop.apk). It installs on any Android 10+ phone, Seeker included. Allow "install unknown apps" when Android asks.
 2. Open Drop and connect a wallet (Seed Vault on Seeker, or Phantom / Solflare on any Android phone). You need a little SOL: the amount you drop plus a small fee that lets every finder claim for free (about 0.001 SOL for a SOL drop, about 0.007 SOL for a USDC or SKR drop with 3 finders).
 3. **Make** tab: pick SOL, USDC or SKR, tap the smallest amount (about $1 in your currency), choose how many people can claim, write a clue, and **Make a drop** where you're standing.
-4. **Home** tab: live drops show nearest first. Open one, walk within 40 m, and **Claim**. The phone taps faster the closer you get. You can't claim your own drop, so ask a friend with a second phone or wallet.
+4. **Home** tab: live drops show nearest first. Open one, walk within 40 m, and **Claim**. The phone taps faster the closer you get. On mainnet you can't claim your own drop, so ask a friend with a second phone or wallet. In test mode you can claim it yourself.
 
 ## How it works
 
@@ -46,7 +49,7 @@ Coingecko data drives what you can drop and what a drop is worth. All calls happ
 - **SKR**, Seeker's own token, can be dropped alongside SOL and USDC.
 - **SPL Token and Token-2022 transfers**, associated token accounts created for the finder, and the drop wallet closed on the last claim.
 - **SPL Memo** holds each drop's and claim's data on chain.
-- Everything runs on mainnet: real SOL, USDC and SKR.
+- Real money mode runs on mainnet with real SOL, USDC and SKR. Test mode runs the same code on devnet.
 
 ## Run it yourself
 
