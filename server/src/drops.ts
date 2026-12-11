@@ -32,6 +32,7 @@ export type DropMeta = {
   slots: number
   sgt: boolean // one claim per Seeker (Seeker Genesis Token)
   note: string
+  usdAtDrop?: number // price of one token in USD when it was hidden (Coingecko), for "change since hidden"
 }
 
 export type DropRecord = DropMeta & { creator: string; createdAt: number; signature: string }
@@ -41,7 +42,7 @@ const MEMO_CLAIM = 'claim:v1:'
 const round = (x: number) => Math.round(x * 1e5) / 1e5 // ~1 m, keeps the memo short
 
 export function encodeDropMemo(m: DropMeta): string {
-  return MEMO_DROP + JSON.stringify({ id: m.id, la: round(m.lat), lo: round(m.lng), m: m.mint, a: m.amount, n: m.slots, s: m.sgt ? 1 : 0, t: m.note })
+  return MEMO_DROP + JSON.stringify({ id: m.id, la: round(m.lat), lo: round(m.lng), m: m.mint, a: m.amount, n: m.slots, s: m.sgt ? 1 : 0, t: m.note, ...(m.usdAtDrop ? { p: Number(m.usdAtDrop.toPrecision(6)) } : {}) })
 }
 
 export function decodeDropMemo(text: string): DropMeta | null {
@@ -50,6 +51,8 @@ export function decodeDropMemo(text: string): DropMeta | null {
   try {
     const j = JSON.parse(text.slice(at + MEMO_DROP.length))
     const meta: DropMeta = { id: String(j.id), lat: Number(j.la), lng: Number(j.lo), mint: String(j.m), amount: String(j.a), slots: Number(j.n), sgt: j.s === 1, note: String(j.t ?? '').slice(0, 80) }
+    const p = Number(j.p)
+    if (Number.isFinite(p) && p > 0) meta.usdAtDrop = p
     if (!Number.isFinite(meta.lat) || !Number.isFinite(meta.lng) || !(meta.slots >= 1 && meta.slots <= MAX_SLOTS) || !/^\d+$/.test(meta.amount)) return null
     return meta
   } catch {

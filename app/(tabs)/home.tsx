@@ -4,14 +4,15 @@ import { router } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { api, distanceText, Drop, money, tokens } from '@/lib/api'
+import { api, distanceText, Drop, money, pct, tokens } from '@/lib/api'
 import { useApp } from '@/lib/state'
 import { Attribution, Badge, Btn, CrateImg, Icon, Pill, Ribbon, SlotTrack, T } from '@/components/ui'
 import { C, PEACH } from '@/constants/theme'
 import { WorldMap } from '@/components/world-map'
 export { ErrorScreen as ErrorBoundary } from '@/components/error-screen'
 
-type Filter = 'all' | 'near' | 'SOL' | 'USDC' | 'SKR'
+type Filter = 'all' | 'near' | 'SOL' | 'USDC' | 'SKR' | 'other'
+const MAIN = ['SOL', 'USDC', 'SKR']
 
 export default function Home() {
   const insets = useSafeAreaInsets()
@@ -31,9 +32,10 @@ export default function Home() {
   const list = useMemo(() => {
     let l = q.data?.drops ?? []
     if (filter === 'near') l = l.filter((d) => (d.distance ?? Infinity) < 2000)
+    else if (filter === 'other') l = l.filter((d) => !MAIN.includes(d.symbol))
     else if (filter !== 'all') l = l.filter((d) => d.symbol === filter)
     const s = search.trim().toLowerCase()
-    if (s) l = l.filter((d) => `${d.note} ${d.symbol}`.toLowerCase().includes(s))
+    if (s) l = l.filter((d) => `${d.note} ${d.symbol} ${d.name ?? ''}`.toLowerCase().includes(s))
     return l
   }, [q.data, filter, search])
   const nearValue = live
@@ -248,12 +250,12 @@ export default function Home() {
             <FlatList
               horizontal
               showsHorizontalScrollIndicator={false}
-              data={['all', 'near', 'SOL', 'USDC', 'SKR'] as Filter[]}
+              data={['all', 'near', 'SOL', 'USDC', 'SKR', 'other'] as Filter[]}
               keyExtractor={(x) => x}
               contentContainerStyle={{ gap: 8 }}
               renderItem={({ item }) => (
                 <Pill
-                  label={item === 'all' ? 'All' : item === 'near' ? 'Nearby' : item}
+                  label={item === 'all' ? 'All' : item === 'near' ? 'Nearby' : item === 'other' ? 'Other tokens' : item}
                   active={filter === item}
                   onPress={() => setFilter(item)}
                   count={item === 'all' ? live.length : undefined}
@@ -352,6 +354,11 @@ function DropRow({ d }: { d: Drop }) {
             <T w="m" size={13} color={C.ink2} numberOfLines={1}>
               {tokens(d.perClaim, d.symbol)} · {d.note || 'A drop'}
             </T>
+            {!empty && d.changeSinceDrop != null && Number.isFinite(d.changeSinceDrop) ? (
+              <T w="s" size={12} color={d.changeSinceDrop >= 0 ? C.green : C.red} numberOfLines={1}>
+                {pct(d.changeSinceDrop)} since hidden
+              </T>
+            ) : null}
             <View style={{ flexDirection: 'row', gap: 6, marginTop: 2 }}>
               {d.sgt && <Badge text="Seekers only" tone="dark" />}
               {empty ? (

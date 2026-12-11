@@ -9,7 +9,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTim
 import * as Haptics from 'expo-haptics'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import bs58 from 'bs58'
-import { api, claimMessage, distanceText, explorer, money, short, tokens } from '@/lib/api'
+import { api, claimMessage, distanceText, explorer, money, pct, short, tokens } from '@/lib/api'
 import { useApp } from '@/lib/state'
 import { addrOf } from '@/lib/addr'
 import { areaLine } from '@/lib/geo'
@@ -374,6 +374,26 @@ export default function Hunt() {
                 </View>
                 {d.sgt ? <Badge text="Seekers only" tone="dark" /> : null}
               </View>
+              {d.status === 'live' && d.changeSinceDrop != null && Number.isFinite(d.changeSinceDrop) && d.valueEachAtDrop != null ? (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 10,
+                    backgroundColor: d.changeSinceDrop >= 0 ? '#DCFCE7' : '#FEE2E2',
+                    borderRadius: 14,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                  }}
+                >
+                  <T w="x" size={15} color={d.changeSinceDrop >= 0 ? C.green : C.red}>
+                    {pct(d.changeSinceDrop)}
+                  </T>
+                  <T w="m" size={12} color={C.ink2} style={{ flex: 1 }}>
+                    {d.changeSinceDrop >= 0 ? 'Worth more' : 'Worth less'} than when it was hidden ({money(d.valueEachAtDrop, vs)} each then). The prize moves with the {d.symbol} price while you walk.
+                  </T>
+                </View>
+              ) : null}
               {dropArea ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <Icon name="pin" size={16} color={C.orange} />

@@ -18,11 +18,12 @@ import { VersionedTransaction } from '@solana/web3.js'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { toByteArray } from 'react-native-quick-base64'
 import * as Haptics from 'expo-haptics'
-import { api, Asset, money, tokens } from '@/lib/api'
+import { api, Asset, money, pct, TokenHit, tokens } from '@/lib/api'
 import { useApp } from '@/lib/state'
 import { addrOf } from '@/lib/addr'
 import { Attribution, Badge, BusyOverlay, Btn, Card, CrateImg, Icon, MetalCard, T } from '@/components/ui'
 import { C, PEACH } from '@/constants/theme'
+import { TokenLogo, TokenPicker } from '@/components/token-picker'
 export { ErrorScreen as ErrorBoundary } from '@/components/error-screen'
 
 const W = Dimensions.get('window').width
@@ -44,21 +45,54 @@ export default function Make() {
   const { net, vs, here, locationStatus, askLocation, spot, setSpot } = useApp()
   const { account, connect, signAndSendTransactions, connection } = useMobileWallet()
   const assetsQ = useQuery({ queryKey: ['assets', net, vs], queryFn: () => api.assets(net, vs) })
+  const [error, setError] = useState<string | null>(null)
+  // A long-tail token picked from search. Only on Real money: test mode drops SOL only.
+  const [custom, setCustom] = useState<Asset | null>(null)
+  const [picking, setPicking] = useState<string | null>(null)
+  const [pickError, setPickError] = useState<string | null>(null)
+  const extra = net === 'mainnet' ? custom?.mint : undefined
   const walletQ = useQuery({
-    queryKey: ['wallet', net, addrOf(account)],
-    queryFn: () => api.wallet(net, addrOf(account)!),
+    queryKey: ['wallet', net, addrOf(account), extra],
+    queryFn: () => api.wallet(net, addrOf(account)!, extra),
     enabled: !!account,
     refetchInterval: 20_000,
   })
   const assets = assetsQ.data?.assets ?? []
   const [idx, setIdx] = useState(0)
-  const asset: Asset | undefined = assets[Math.min(idx, assets.length - 1)]
+  const asset: Asset | undefined = (net === 'mainnet' ? custom : null) ?? assets[Math.min(idx, assets.length - 1)]
+
+  async function pickToken(t: TokenHit) {
+    setPickError(null)
+    setPicking(t.mint)
+    try {
+      const r = await api.check(t.mint, vs)
+      const decimals = r.safety?.decimals
+      if (decimals == null || !Number.isFinite(decimals)) throw new Error("Couldn't read this token on Solana. Try another one.")
+      setCustom({
+        key: t.mint,
+        mint: t.mint,
+        symbol: r.safety.symbol ?? t.symbol,
+        name: r.safety.name ?? t.name,
+        decimals,
+        card: 'onyx',
+        price: r.price,
+        priceUsd: r.priceUsd,
+        change24h: r.change24h,
+        safety: r.safety,
+        image: r.safety.image ?? t.image,
+      })
+      Haptics.selectionAsync().catch(() => {})
+    } catch (e) {
+      setPickError((e as Error).message ?? "Couldn't check that token")
+    } finally {
+      setPicking(null)
+    }
+  }
   const [fiat, setFiat] = useState('')
   const [slots, setSlots] = useState(3)
   const [note, setNote] = useState('')
   const [sgt, setSgt] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<{ id: string; sig: string } | null>(null)
   const scroller = useRef<any>(null)
 
@@ -83,12 +117,13 @@ export default function Make() {
         : balance < tokenAmount || solBalance < feeSol
       : false
   const canDrop =
-    !!asset && asset.safety?.ok !== false && raw >= BigInt(slots) && (!!spot || (!!here && !here.mocked)) && !busy
+    !!asset && asset.safety?.ok === true && asset.price > 0 && raw >= BigInt(slots) && (!!spot || (!!here && !here.mocked)) && !busy
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const i = Math.round(e.nativeEvent.contentOffset.x / (CARD_W + GAP))
     if (i !== idx) {
       setIdx(i)
+      setCustom(null)
       Haptics.selectionAsync().catch(() => {})
     }
   }
@@ -218,8 +253,14 @@ export default function Make() {
             a ? (
               <Pressable
                 key={a.key}
-                onPress={() => scroller.current?.scrollTo({ x: i * (CARD_W + GAP), animated: true })}
-                style={{ opacity: i === idx ? 1 : 0.55, transform: [{ scale: i === idx ? 1 : 0.92 }] }}
+                onPress={() => {
+                  setCustom(null)
+                  scroller.current?.scrollTo({ x: i * (CARD_W + GAP), animated: true })
+                }}
+                style={{
+                  opacity: i === idx && !(custom && net === 'mainnet') ? 1 : 0.55,
+                  transform: [{ scale: i === idx ? 1 : 0.92 }],
+                }}
               >
                 <MetalCard
                   kind={a.card}
@@ -240,6 +281,45 @@ export default function Make() {
         </ScrollView>
 
         <View style={{ paddingHorizontal: 20, gap: 14 }}>
+          {net === 'mainnet' && custom ? (
+            <Card style={{ gap: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <TokenLogo uri={custom.image} symbol={custom.symbol} size={46} />
+                <View style={{ flex: 1 }}>
+                  <T w="x" size={20} numberOfLines={1}>
+                    {custom.symbol}
+                  </T>
+                  <T size={12} color={C.muted} numberOfLines={1}>
+                    {custom.name}
+                  </T>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <T w="b" size={15}>
+                    {money(custom.price, vs)}
+                  </T>
+                  <T w="m" size={12} color={(custom.change24h ?? 0) >= 0 ? C.green : C.red}>
+                    {custom.change24h != null ? `${pct(custom.change24h)} 24h` : ''}
+                  </T>
+                </View>
+              </View>
+              <Pressable onPress={() => setCustom(null)}>
+                <T w="b" size={13} color={C.orange}>
+                  Use SOL, USDC or SKR instead
+                </T>
+              </Pressable>
+            </Card>
+          ) : null}
+          {net === 'mainnet' && !custom ? <TokenPicker vs={vs} onPick={pickToken} picking={picking} /> : null}
+          {net === 'devnet' ? (
+            <T size={12} color={C.muted} style={{ textAlign: 'center' }}>
+              Test mode drops test SOL only. Switch to Real money in Me to drop any Solana token.
+            </T>
+          ) : null}
+          {pickError ? (
+            <T w="m" size={13} color={C.red} style={{ textAlign: 'center' }}>
+              {pickError}
+            </T>
+          ) : null}
           {asset?.safety && (
             <Card style={{ gap: 10 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>

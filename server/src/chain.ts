@@ -122,8 +122,9 @@ export async function dropState(net: Net, d: DropRecord, maxAgeMs = 6000): Promi
 }
 export const forgetState = (net: Net, id: string) => stateCache.delete(`${net}:${id}`)
 
-const mintCache = new Map<string, { program: PublicKey; decimals: number }>()
-export async function mintInfo(net: Net, mint: string): Promise<{ program: PublicKey; decimals: number }> {
+export type MintFacts = { program: PublicKey; decimals: number; mintAuthority: string | null; freezeAuthority: string | null; extensions: string[] }
+const mintCache = new Map<string, MintFacts>()
+export async function mintInfo(net: Net, mint: string): Promise<MintFacts> {
   const key = `${net}:${mint}`
   const hit = mintCache.get(key)
   if (hit) return hit
@@ -132,8 +133,10 @@ export async function mintInfo(net: Net, mint: string): Promise<{ program: Publi
   const program = acc.value.owner
   if (!program.equals(TOKEN_PROGRAM_ID) && !program.equals(TOKEN_2022_PROGRAM_ID)) throw new Error('Not a token mint')
   const data = acc.value.data as any
-  const decimals = Number(data?.parsed?.info?.decimals ?? 0)
-  const out = { program, decimals }
+  const info = data?.parsed?.info ?? {}
+  const decimals = Number(info.decimals ?? 0)
+  const extensions: string[] = Array.isArray(info.extensions) ? info.extensions.map((e: any) => String(e?.extension ?? '')).filter(Boolean) : []
+  const out = { program, decimals, mintAuthority: info.mintAuthority ?? null, freezeAuthority: info.freezeAuthority ?? null, extensions }
   mintCache.set(key, out)
   return out
 }

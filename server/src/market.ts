@@ -1,6 +1,7 @@
 import { cg } from './coingecko.js'
 import { ENV, Net } from './config.js'
 import { NATIVE } from './drops.js'
+import { mintInfo, MintFacts } from './chain.js'
 
 export const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 export const SKR = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3'
@@ -70,11 +71,23 @@ const TRUSTED_AUTHORITY = new Map<string, string>([
 const fmtUsd = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `$${(n / 1e3).toFixed(0)}K` : `$${n.toFixed(0)}`)
 
 /** Can this token be dropped? Checked with Coingecko's onchain data before anyone can fund a drop with it. */
+// Token-2022 features that could stop a claim or let someone take the tokens back out of a drop.
+const RISKY_EXTENSIONS: Record<string, string> = {
+  transferHook: 'runs custom code on every transfer',
+  transferFeeConfig: 'takes a fee on every transfer',
+  permanentDelegate: 'someone can move anyone\'s tokens',
+  nonTransferable: "can't be sent",
+  defaultAccountState: 'new holders start frozen',
+  pausableConfig: 'transfers can be paused',
+  confidentialTransferMint: 'balances can be hidden',
+}
+
 export async function safetyOf(mint: string): Promise<Safety> {
   if (mint === NATIVE) return { ok: true, checks: [{ label: 'Native SOL', ok: true, detail: "Solana's own coin" }], symbol: 'SOL', name: 'Solana', decimals: 9 }
-  const [tok, info] = await Promise.all([
+  const [tok, info, chain] = await Promise.all([
     cg<any>(`/onchain/networks/solana/tokens/${mint}`, {}, 300),
     cg<any>(`/onchain/networks/solana/tokens/${mint}/info`, {}, 900).catch(() => null),
+    mintInfo('mainnet', mint).catch(() => null as MintFacts | null),
   ])
   const t = tok?.data?.attributes ?? {}
   const i = info?.data?.attributes ?? {}
@@ -83,20 +96,75 @@ export async function safetyOf(mint: string): Promise<Safety> {
   checks.push({ label: 'Real liquidity', ok: liq >= ENV.MIN_LIQUIDITY_USD, detail: `${fmtUsd(liq)} in Solana pools (needs ${fmtUsd(ENV.MIN_LIQUIDITY_USD)})` })
   const why = TRUSTED_AUTHORITY.get(mint)
   const trusted = Boolean(why)
-  const mintAuth = i.mint_authority
-  const freezeAuth = i.freeze_authority
+  // Coingecko says who holds the mint and freeze keys; the mint account on Solana must agree.
   const none = (v: unknown) => v == null || v === 'no' || v === ''
+  const mintAuth = none(i.mint_authority) && chain ? chain.mintAuthority : i.mint_authority
+  const freezeAuth = none(i.freeze_authority) && chain ? chain.freezeAuthority : i.freeze_authority
   checks.push({ label: 'No new supply', ok: trusted || none(mintAuth), detail: none(mintAuth) ? 'Nobody can mint more' : trusted ? `Issuer can mint (${why})` : 'Someone can still mint more' })
   checks.push({ label: "Can't be frozen", ok: trusted || none(freezeAuth), detail: none(freezeAuth) ? 'Nobody can freeze it' : trusted ? `Issuer can freeze (${why})` : 'Someone can freeze your tokens' })
   const score = Number(i.gt_score)
-  if (Number.isFinite(score)) checks.push({ label: 'Trust score', ok: score >= 40, detail: `GeckoTerminal score ${score.toFixed(0)}/100` })
+  checks.push(
+    Number.isFinite(score)
+      ? { label: 'Trust score', ok: score >= 40, detail: `GeckoTerminal score ${score.toFixed(0)}/100 (needs 40)` }
+      : { label: 'Trust score', ok: trusted, detail: trusted ? `No score yet (${why})` : 'Coingecko has no trust score for it yet' },
+  )
+  if (!chain) checks.push({ label: 'Real token', ok: false, detail: "Couldn't read this token on Solana" })
+  else {
+    const risky = chain.extensions.filter((e) => RISKY_EXTENSIONS[e])
+    checks.push({ label: 'Plain transfers', ok: risky.length === 0 || trusted, detail: risky.length ? `This token ${RISKY_EXTENSIONS[risky[0]]}` : 'No transfer tricks' })
+  }
   return {
     ok: checks.every((c) => c.ok),
     checks,
     name: t.name,
     symbol: t.symbol,
     image: t.image_url && t.image_url !== 'missing.png' ? t.image_url : i.image_url,
-    decimals: t.decimals != null ? Number(t.decimals) : undefined,
+    decimals: chain?.decimals ?? (t.decimals != null ? Number(t.decimals) : undefined),
     liquidityUsd: liq,
   }
+}
+
+export type TokenHit = { mint: string; symbol: string; name: string; image?: string; priceUsd: number; change24h: number | null; liquidityUsd: number }
+
+const WSOL = 'So11111111111111111111111111111111111111112'
+
+/** Pools from Coingecko's onchain data, folded into one row per token (the pool's base token). */
+function tokensFromPools(r: any): TokenHit[] {
+  const inc = new Map<string, any>()
+  for (const x of r?.included ?? []) if (x?.type === 'token') inc.set(x.id, x.attributes ?? {})
+  const by = new Map<string, TokenHit>()
+  for (const pool of r?.data ?? []) {
+    const a = pool?.attributes ?? {}
+    const id = pool?.relationships?.base_token?.data?.id as string | undefined
+    if (!id || !id.startsWith('solana_')) continue
+    const mint = id.slice('solana_'.length)
+    if (mint === WSOL) continue
+    const t = inc.get(id) ?? {}
+    const liq = Number(a.reserve_in_usd ?? 0)
+    const ch = Number(a.price_change_percentage?.h24)
+    const hit = by.get(mint)
+    if (hit) {
+      hit.liquidityUsd += liq
+      continue
+    }
+    by.set(mint, {
+      mint,
+      symbol: String(t.symbol ?? '?').slice(0, 12),
+      name: String(t.name ?? '').slice(0, 40),
+      image: t.image_url && t.image_url !== 'missing.png' ? t.image_url : undefined,
+      priceUsd: Number(a.base_token_price_usd ?? 0),
+      change24h: Number.isFinite(ch) ? ch : null,
+      liquidityUsd: liq,
+    })
+  }
+  return [...by.values()].sort((x, y) => y.liquidityUsd - x.liquidityUsd)
+}
+
+/** Any Solana token by name, symbol or address. With no query: what's trending on Solana right now. */
+export async function searchTokens(query: string): Promise<TokenHit[]> {
+  const q = query.trim().slice(0, 60)
+  const r = q
+    ? await cg<any>('/onchain/search/pools', { query: q, network: 'solana', include: 'base_token' }, 120)
+    : await cg<any>('/onchain/networks/solana/trending_pools', { include: 'base_token', duration: '24h' }, 300)
+  return tokensFromPools(r).slice(0, 20)
 }

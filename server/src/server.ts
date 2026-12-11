@@ -20,7 +20,7 @@ import {
   solBuffer,
 } from './drops.js'
 import { buildTx, conn, dropState, findSgt, forgetState, getDropRecord, listDropRecords, mintInfo, sendSigned } from './chain.js'
-import { assetsFor, currencies, priceUsd, safetyOf, usdTo } from './market.js'
+import { assetsFor, currencies, priceUsd, safetyOf, searchTokens, usdTo } from './market.js'
 
 const ATTRIBUTION = 'Data by Coingecko API'
 
@@ -57,12 +57,20 @@ async function view(net: Net, d: DropRecord, vs: string, here?: { lat: number; l
   const remaining = d.mint === NATIVE ? (st.claims.length >= d.slots ? 0n : BigInt(d.amount) - st.claims.reduce((s, c) => s + BigInt(c.amount), 0n)) : st.tokenAmount
   const share = remainingSlots > 0 ? shareFor(remaining < 0n ? 0n : remaining, remainingSlots) : 0n
   let price = 0
+  let rate = 1
+  let nowUsd = 0
   let change24h: number | null = null
   try {
     const px = await priceUsd(d.mint)
-    price = px.usd * (await usdTo(vs))
+    rate = await usdTo(vs)
+    nowUsd = px.usd
+    price = px.usd * rate
     change24h = px.change24h
   } catch {}
+  // What the prize was worth when it was hidden, and how much that has moved while people walk to it.
+  const priceAtDrop = d.usdAtDrop ? d.usdAtDrop * rate : null
+  const changeSinceDrop = d.usdAtDrop && nowUsd > 0 ? (nowUsd / d.usdAtDrop - 1) * 100 : null
+  const meta = def ? null : await safetyOf(d.mint).catch(() => null)
   const ui = (x: bigint) => Number(x) / 10 ** decimals
   return {
     id: d.id,
@@ -73,7 +81,9 @@ async function view(net: Net, d: DropRecord, vs: string, here?: { lat: number; l
     lat: d.lat,
     lng: d.lng,
     mint: d.mint,
-    symbol: def?.symbol ?? (await safetyOf(d.mint).catch(() => ({ symbol: 'TOKEN' } as any))).symbol ?? 'TOKEN',
+    symbol: def?.symbol ?? meta?.symbol ?? 'TOKEN',
+    name: def?.name ?? meta?.name ?? '',
+    image: meta?.image ?? null,
     card: def?.card ?? 'onyx',
     decimals,
     sgt: d.sgt,
@@ -87,6 +97,9 @@ async function view(net: Net, d: DropRecord, vs: string, here?: { lat: number; l
     vs,
     price,
     change24h,
+    priceAtDrop,
+    changeSinceDrop,
+    valueEachAtDrop: priceAtDrop != null ? ui(share) * priceAtDrop : null,
     claims: st.claims.map((c) => ({ to: c.to, at: c.at, signature: c.signature })),
     status: remainingSlots === 0 ? 'empty' : 'live',
     distance: here ? metres(here, d) : null,
@@ -125,7 +138,20 @@ async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL
     const mint = q.get('mint') ?? ''
     if (!isAddr(mint)) return send(res, 400, { error: 'Paste a token address' })
     const [safety, px] = await Promise.all([safetyOf(mint), priceUsd(mint).catch(() => ({ usd: 0, change24h: null }))])
-    return send(res, 200, { mint, safety, price: px.usd * (await usdTo(vs)), change24h: px.change24h, vs, attribution: ATTRIBUTION })
+    return send(res, 200, { mint, safety, price: px.usd * (await usdTo(vs)), priceUsd: px.usd, change24h: px.change24h, vs, attribution: ATTRIBUTION })
+  }
+
+  // Long tail: search any Solana token by name, symbol or address (Coingecko onchain pools). Empty query = trending on Solana.
+  if (p === '/api/tokens') {
+    const query = (q.get('q') ?? '').trim()
+    const rate = await usdTo(vs)
+    let hits = isAddr(query) ? [] : await searchTokens(query)
+    if (isAddr(query)) {
+      const safety = await safetyOf(query).catch(() => null)
+      const px = await priceUsd(query).catch(() => ({ usd: 0, change24h: null }))
+      if (safety) hits = [{ mint: query, symbol: safety.symbol ?? '?', name: safety.name ?? '', image: safety.image, priceUsd: px.usd, change24h: px.change24h, liquidityUsd: safety.liquidityUsd ?? 0 }]
+    }
+    return send(res, 200, { vs, tokens: hits.map((t) => ({ ...t, price: t.priceUsd * rate })), trending: !query, attribution: ATTRIBUTION })
   }
 
   // Wallet balances for the assets you can drop, plus whether this wallet holds a Seeker Genesis Token.
@@ -134,7 +160,10 @@ async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL
     if (!isAddr(owner)) return send(res, 400, { error: 'bad address' })
     const pk = new PublicKey(owner)
     const balances: Record<string, number> = { native: (await conn(net).getBalance(pk)) / 1e9 }
-    for (const a of assetsFor(net)) {
+    const extra = (q.get('mints') ?? '').split(',').filter((m) => m && isAddr(m)).slice(0, 3)
+    const mints = [...new Set([...assetsFor(net).map((a) => a.mint), ...(net === 'mainnet' ? extra : [])])]
+    for (const m of mints) {
+      const a = { mint: m }
       if (a.mint === NATIVE) continue
       try {
         const info = await mintInfo(net, a.mint)
@@ -190,7 +219,8 @@ async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL
     // Coingecko gate: only tokens with real liquidity and no mint/freeze tricks can be dropped.
     const safety = await safetyOf(mint)
     if (!safety.ok) return send(res, 400, { error: 'This token failed the safety check', safety })
-    const meta: DropMeta = { id: newDropId(), lat, lng, mint, amount: amount.toString(), slots, sgt: n === 'mainnet' && Boolean(b.sgt), note: String(b.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) }
+    const usdAtDrop = (await priceUsd(mint).catch(() => ({ usd: 0 }))).usd || undefined
+    const meta: DropMeta = { id: newDropId(), lat, lng, mint, amount: amount.toString(), slots, sgt: n === 'mainnet' && Boolean(b.sgt), note: String(b.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 80), usdAtDrop }
     const creator = new PublicKey(b.creator)
     const drop = dropAddress(n, meta.id)
     let tokenProgram: PublicKey | undefined

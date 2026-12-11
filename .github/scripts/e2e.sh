@@ -153,6 +153,30 @@ adb shell input tap $PX $PY; sleep 6; alive "make mainnet"
 up; stapre '[₦$][0-9,.]+|NGN ?[0-9,.]+'; sleep 2; up
 if stapre "Drop [^\"]*[0-9][^\"]*"; then wallet decline; sleep 6; fi
 alive "mainnet drop declined"; echo "make mainnet after: $(texts)"; shot mainnet-declined
+
+echo "===== 8. Long tail: search any Solana token, CoinGecko safety check decides (Real money, nothing spent)"
+echo "api trending: $(curl -s -m 40 "$API/api/tokens?vs=usd" | head -c 600)"
+echo "api search bonk: $(curl -s -m 40 "$API/api/tokens?q=bonk&vs=usd" | head -c 600)"
+launch
+adb shell input tap $PX $PY; sleep 6; alive "make for long tail"
+up; waitfor "TRENDING ON SOLANA" 30; echo "trending: $(texts)"; shot trending
+if stapre "Search a token or paste its address"; then
+  adb shell input text BONK; sleep 8; kbd; alive "token search typed"
+  waitfor "RESULTS" 20; echo "search results: $(texts)"; shot token-search
+  if stapre "Bonk · [^\"]*|BONK · [^\"]*"; then
+    sleep 10; alive "token picked"
+    waitfor "Safe to drop|Blocked" 30; echo "picked token: $(texts)"; shot token-picked
+    stapre "Use SOL, USDC or SKR instead"; sleep 3; alive "back to SOL"
+  fi
+fi
+# A token that fails the check must show Blocked: paste a fresh address with no pools.
+adb shell input tap $HX $HY; sleep 4; adb shell input tap $PX $PY; sleep 5; up
+if stapre "Search a token or paste its address"; then
+  adb shell input text Fake1111111111111111111111111111111111111; sleep 8; kbd
+  echo "bad address: $(texts)"; alive "bad token address"
+fi
+adb shell input tap $HX $HY; sleep 5; alive "hunt mainnet"
+stapre "Other tokens"; sleep 3; alive "other tokens chip"; echo "hunt other: $(texts)"
 # Back to test mode so the next run starts clean.
 adb shell input tap $MX $MY; sleep 3; up; tapre "Test mode"
 

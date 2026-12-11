@@ -2,7 +2,7 @@
 
 **Hide real money in real places.**
 
-Drop is a native Android app for the Solana Seeker. You stand somewhere, put real tokens (SOL, USDC or SKR) in a drop, and leave a short clue. Anyone who walks to that exact spot can claim a share, straight to their wallet. Nothing to install on a computer, no gas for the person who finds it.
+Drop is a native Android app for the Solana Seeker. You stand somewhere, put real tokens in a drop (SOL, USDC, SKR or any Solana token that passes Coingecko's safety check), and leave a short clue. Anyone who walks to that exact spot can claim a share, straight to their wallet. Nothing to install on a computer, no gas for the person who finds it.
 
 Built for Long Tail, the Coingecko API × Superteam hackathon on Solana, Seeker Mobile Apps track (Dec 1 to 15, 2026).
 
@@ -19,7 +19,7 @@ Drop has two modes, switched in the **Me** tab:
 
 1. Download the APK: [drop.apk (latest release)](https://github.com/k58v2hbzkk-del/drop/releases/latest/download/drop.apk). It installs on any Android 10+ phone, Seeker included. Allow "install unknown apps" when Android asks.
 2. Open Drop and connect a wallet (Seed Vault on Seeker, or Phantom / Solflare on any Android phone). You need a little SOL: the amount you drop plus a small fee that lets every finder claim for free (about 0.001 SOL for a SOL drop, about 0.007 SOL for a USDC or SKR drop with 3 finders).
-3. **Make** tab: pick SOL, USDC or SKR, tap the smallest amount (about $1 in your currency), choose how many people can claim, write a clue, and **Make a drop**, either right where you're standing or at any spot in the world you pick on the map.
+3. **Make** tab: pick SOL, USDC or SKR, or search any Solana token (Coingecko decides if it's safe to drop), tap the smallest amount (about $1 in your currency), choose how many people can claim, write a clue, and **Make a drop**, either right where you're standing or at any spot in the world you pick on the map.
 4. **Home** tab: live drops show nearest first. Open one, walk within 40 m, and **Claim**. The phone taps faster the closer you get. On mainnet you can't claim your own drop, so ask a friend with a second phone or wallet. In test mode you can claim it yourself.
 
 ## How it works
@@ -32,13 +32,25 @@ Drop has two modes, switched in the **Me** tab:
 
 ## How Coingecko API is used
 
-Coingecko data drives what you can drop and what a drop is worth. All calls happen on the server, so the API key never ships in the APK.
+Coingecko data decides **what can be dropped at all**, and what every drop is worth while people walk to it. All calls happen on the server, so the API key never ships in the APK.
+
+**The long tail:** Drop isn't limited to a few tokens. Search any Solana token by name, symbol or address (or pick from what's trending on Solana right now), and Coingecko's onchain data checks it, token by token, before anyone can fund a drop with it:
+
+- **Real liquidity:** at least $50K in Solana pools
+- **No new supply:** nobody can mint more
+- **Can't be frozen:** nobody can freeze the finder's tokens
+- **Trust score:** GeckoTerminal score of 40/100 or more
+- **Plain transfers** (read from the mint on Solana): no transfer fee, hook or permanent delegate that could break a claim
+
+A token that passes can be dropped; one that fails shows exactly which check it failed and the server refuses to build the drop. The price at the moment a drop is hidden is written into its on-chain memo, so every drop card shows its live value and how much it has moved **since it was hidden**: the prize changes while people walk to it.
 
 | What | Endpoint | Where you see it |
 |---|---|---|
 | SOL and USDC price with 24h change | `/simple/price` | Metal cards on the Make tab, drop values on Home |
 | SKR (and any SPL token) price | `/onchain/simple/networks/solana/token_price/{mint}` | SKR card, drop values |
 | Show money in your own currency | `/exchange_rates` | Every price in the app, in your phone region's currency (change it on the Me tab) |
+| Search any Solana token, or what's trending on Solana | `/onchain/search/pools`, `/onchain/networks/solana/trending_pools` | "Or any Solana token" search on the Make tab |
+| Price when hidden vs now | price stored in the drop's memo, compared with the live price | "+4.2% since hidden" on every drop card and hunt screen |
 | Token safety gate before anyone can fund a drop | `/onchain/networks/solana/tokens/{mint}` (liquidity) and `/onchain/networks/solana/tokens/{mint}/info` (mint and freeze authority, GeckoTerminal trust score) | "Safe to drop" / "Blocked" badge on the Make tab. The server refuses to build a drop for a token that fails. |
 
 "Data by Coingecko API" is shown on every screen that shows prices.
@@ -47,7 +59,7 @@ Coingecko data drives what you can drop and what a drop is worth. All calls happ
 
 - **Mobile Wallet Adapter** (`@wallet-ui/react-native-web3js`) to connect, sign and send the funding transaction, and to sign the claim message. Works with Seed Vault on Seeker.
 - **Seeker Genesis Token check:** a drop can be set to "one claim per Seeker". The server looks up the claimer's SGT (Token-2022 group member of `GT22s89nU4iWFkNXj1Bw6uYhJJWDRPpShHt4Bk8f99Te`) and allows one claim per SGT, so the drop can't be farmed by many wallets.
-- **SKR**, Seeker's own token, can be dropped alongside SOL and USDC.
+- **SKR**, Seeker's own token, can be dropped alongside SOL and USDC, and so can any other Solana token that passes the safety check (SPL Token or Token-2022).
 - **SPL Token and Token-2022 transfers**, associated token accounts created for the finder, and the drop wallet closed on the last claim.
 - **SPL Memo** holds each drop's and claim's data on chain.
 - Real money mode runs on mainnet with real SOL, USDC and SKR. Test mode runs the same code on devnet.
