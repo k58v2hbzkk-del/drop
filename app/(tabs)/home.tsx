@@ -9,6 +9,7 @@ import { useApp } from '@/lib/state'
 import { Attribution, Badge, Btn, CrateImg, Icon, Pill, Ribbon, SlotTrack, T } from '@/components/ui'
 import { C, PEACH } from '@/constants/theme'
 import { WorldMap } from '@/components/world-map'
+export { ErrorScreen as ErrorBoundary } from '@/components/error-screen'
 
 type Filter = 'all' | 'near' | 'SOL' | 'USDC' | 'SKR'
 

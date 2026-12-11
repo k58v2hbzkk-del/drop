@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
 import { Icon, T } from '@/components/ui'
 import { C } from '@/constants/theme'
+export { ErrorScreen as ErrorBoundary } from '@/components/error-screen'
 
 // Floating black pill tab bar, with the orange "make a drop" button in the middle.
 function PillBar({ state, navigateToTab }: BottomTabBarProps) {

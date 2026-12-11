@@ -19,14 +19,14 @@ Drop has two modes, switched in the **Me** tab:
 
 1. Download the APK: [drop.apk (latest release)](https://github.com/k58v2hbzkk-del/drop/releases/latest/download/drop.apk). It installs on any Android 10+ phone, Seeker included. Allow "install unknown apps" when Android asks.
 2. Open Drop and connect a wallet (Seed Vault on Seeker, or Phantom / Solflare on any Android phone). You need a little SOL: the amount you drop plus a small fee that lets every finder claim for free (about 0.001 SOL for a SOL drop, about 0.007 SOL for a USDC or SKR drop with 3 finders).
-3. **Make** tab: pick SOL, USDC or SKR, tap the smallest amount (about $1 in your currency), choose how many people can claim, write a clue, and **Make a drop** where you're standing.
+3. **Make** tab: pick SOL, USDC or SKR, tap the smallest amount (about $1 in your currency), choose how many people can claim, write a clue, and **Make a drop**, either right where you're standing or at any spot in the world you pick on the map.
 4. **Home** tab: live drops show nearest first. Open one, walk within 40 m, and **Claim**. The phone taps faster the closer you get. On mainnet you can't claim your own drop, so ask a friend with a second phone or wallet. In test mode you can claim it yourself.
 
 ## How it works
 
-- **Make a drop:** the app reads your GPS (fake-location apps are refused), the server builds one transaction that moves your tokens into a fresh wallet for that drop and writes the drop's details (place, amount, number of claims, clue) into an on-chain memo. You sign and send it with Mobile Wallet Adapter.
+- **Make a drop:** the app uses your GPS (fake-location apps are refused) or a spot you pick on the map anywhere in the world, the server builds one transaction that moves your tokens into a fresh wallet for that drop and writes the drop's details (place, amount, number of claims, clue) into an on-chain memo. You sign and send it with Mobile Wallet Adapter.
 - **Find a drop:** the home screen shows a turning globe with every drop on it and lists live drops nearest first, valued in your own currency. Tap the globe for a full-screen world map that flies to you and pins each drop at its exact spot. The hunt screen switches between a compass radar with hot/cold haptics and a map that draws your walk to the drop.
-- **The map** is a real worldwide street map: OpenStreetMap data served by [OpenFreeMap](https://openfreemap.org) and drawn with [MapLibre](https://maplibre.org) in globe view. It needs no API key.
+- **The map** is a real worldwide street map: OpenStreetMap data served by [OpenFreeMap](https://openfreemap.org) and drawn with [MapLibre](https://maplibre.org) in globe view. It needs no API key. Tap to zoom from country to state to local government to street, or search any place (search and "where is this?" use OpenStreetMap's Photon and Nominatim services).
 - **Claim:** when you're inside the radius, your wallet signs a short message with the drop id, your position and the time. The server checks the signature, the distance and (if the drop asks for it) your Seeker Genesis Token, then pays you from the drop wallet. The drop wallet pays the fee, so the finder needs no SOL. The last claimer gets the leftover rent back too.
 - **Everything is on chain:** drops and claims are read back from Solana memos, so the server keeps no database. Each claim links to Solscan.
 

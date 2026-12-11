@@ -3,6 +3,9 @@ import * as Location from 'expo-location'
 import { createContext, PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react'
 import type { Net } from './api'
 
+/** A spot picked on the map for a drop, anywhere in the world. */
+export type Spot = { lat: number; lng: number; label: string }
+
 export type Here = { lat: number; lng: number; accuracy: number | null; mocked: boolean; at: number }
 
 type AppState = {
@@ -14,6 +17,8 @@ type AppState = {
   heading: number | null
   locationStatus: 'unknown' | 'granted' | 'denied'
   askLocation: () => Promise<void>
+  spot: Spot | null
+  setSpot: (s: Spot | null) => void
 }
 
 const Ctx = createContext<AppState>({} as AppState)
@@ -39,6 +44,7 @@ export function AppStateProvider({ children }: PropsWithChildren) {
   const [here, setHere] = useState<Here | null>(null)
   const [heading, setHeading] = useState<number | null>(null)
   const [locationStatus, setStatus] = useState<'unknown' | 'granted' | 'denied'>('unknown')
+  const [spot, setSpot] = useState<Spot | null>(null)
 
   useEffect(() => {
     AsyncStorage.multiGet(['drop.net', 'drop.vs']).then((rows) => {
@@ -106,8 +112,10 @@ export function AppStateProvider({ children }: PropsWithChildren) {
       heading,
       locationStatus,
       askLocation,
+      spot,
+      setSpot,
     }),
-    [net, vs, here, heading, locationStatus],
+    [net, vs, here, heading, locationStatus, spot],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

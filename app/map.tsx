@@ -6,8 +6,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { api, distanceText, money } from '@/lib/api'
 import { useApp } from '@/lib/state'
 import { Icon, T } from '@/components/ui'
-import { WorldMap } from '@/components/world-map'
+import { MapCommand, WorldMap } from '@/components/world-map'
+import { AreaTrail, PlaceSearch, useArea } from '@/components/place-ui'
 import { C } from '@/constants/theme'
+export { ErrorScreen as ErrorBoundary } from '@/components/error-screen'
 
 // Full-screen world map: starts as a turning globe, flies to you, and shows every drop at its exact spot.
 export default function MapScreen() {
@@ -21,7 +23,9 @@ export default function MapScreen() {
   const drops = q.data?.drops ?? []
   const live = drops.filter((d) => d.status === 'live')
   const nearest = live.filter((d) => d.distance != null).sort((a, b) => (a.distance ?? 0) - (b.distance ?? 0))[0]
-  const [cmd, setCmd] = useState<{ name: 'locate' | 'world'; n: number } | undefined>()
+  const [cmd, setCmd] = useState<MapCommand | undefined>()
+  const [center, setCenter] = useState<{ lat: number; lng: number; zoom: number } | null>(null)
+  const area = useArea(center)
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
 
   return (
@@ -30,25 +34,25 @@ export default function MapScreen() {
         drops={drops}
         me={here}
         command={cmd}
+        onCenter={setCenter}
         onOpen={(id) => router.push(`/drop/${id}`)}
         onState={(s) => setState(s)}
         style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}
       />
 
-      <View
-        style={{
-          position: 'absolute',
-          top: insets.top + 8,
-          left: 16,
-          right: 16,
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-        }}
-      >
-        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))} style={round}>
-          <Icon name="back" />
-        </Pressable>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
+      <View style={{ position: 'absolute', top: insets.top + 8, left: 16, right: 16, gap: 10 }}>
+        <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))} style={round}>
+            <Icon name="back" />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <PlaceSearch
+              near={here}
+              onPick={(p) => setCmd({ name: 'fly', lat: p.lat, lng: p.lng, zoom: p.zoom, n: Date.now() })}
+            />
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
           <Pressable onPress={() => setCmd({ name: 'world', n: Date.now() })} style={round}>
             <Icon name="globe" />
           </Pressable>
@@ -81,9 +85,7 @@ export default function MapScreen() {
           backgroundColor: '#fff',
           borderRadius: 26,
           padding: 16,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
+          gap: 10,
           shadowColor: '#000',
           shadowOpacity: 0.25,
           shadowRadius: 18,
@@ -91,49 +93,58 @@ export default function MapScreen() {
           elevation: 10,
         }}
       >
-        <View style={{ flex: 1 }}>
-          <T w="x" size={18}>
-            {live.length} live {live.length === 1 ? 'drop' : 'drops'} worldwide
-          </T>
-          <T w="m" size={12} color={C.muted}>
-            {nearest
-              ? `Nearest: ${money(nearest.valueEach, vs)} · ${distanceText(nearest.distance)} away`
-              : here
-                ? 'None near you yet. Be the first.'
-                : 'Turn on location to see what is near you'}
-          </T>
-        </View>
-        {nearest ? (
-          <Pressable
-            onPress={() => router.push(`/drop/${nearest.id}`)}
-            style={{
-              backgroundColor: C.orange,
-              borderRadius: 20,
-              paddingHorizontal: 16,
-              height: 40,
-              justifyContent: 'center',
-            }}
-          >
-            <T w="b" size={13} color="#fff">
-              Hunt it
-            </T>
-          </Pressable>
+        {area && (center?.zoom ?? 0) >= 2.5 ? (
+          <AreaTrail area={area} zoom={center?.zoom ?? 0} />
         ) : (
-          <Pressable
-            onPress={() => router.push('/make')}
-            style={{
-              backgroundColor: C.ink,
-              borderRadius: 20,
-              paddingHorizontal: 16,
-              height: 40,
-              justifyContent: 'center',
-            }}
-          >
-            <T w="b" size={13} color="#fff">
-              Make one
-            </T>
-          </Pressable>
+          <T size={12} color={C.muted}>
+            Tap the map to zoom in: country, state, local government, street.
+          </T>
         )}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <T w="x" size={18}>
+              {live.length} live {live.length === 1 ? 'drop' : 'drops'} worldwide
+            </T>
+            <T w="m" size={12} color={C.muted}>
+              {nearest
+                ? `Nearest: ${money(nearest.valueEach, vs)} · ${distanceText(nearest.distance)} away`
+                : here
+                  ? 'None near you yet. Be the first.'
+                  : 'Turn on location to see what is near you'}
+            </T>
+          </View>
+          {nearest ? (
+            <Pressable
+              onPress={() => router.push(`/drop/${nearest.id}`)}
+              style={{
+                backgroundColor: C.orange,
+                borderRadius: 20,
+                paddingHorizontal: 16,
+                height: 40,
+                justifyContent: 'center',
+              }}
+            >
+              <T w="b" size={13} color="#fff">
+                Hunt it
+              </T>
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={() => router.push('/make')}
+              style={{
+                backgroundColor: C.ink,
+                borderRadius: 20,
+                paddingHorizontal: 16,
+                height: 40,
+                justifyContent: 'center',
+              }}
+            >
+              <T w="b" size={13} color="#fff">
+                Make one
+              </T>
+            </Pressable>
+          )}
+        </View>
       </View>
     </View>
   )

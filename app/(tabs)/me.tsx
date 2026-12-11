@@ -6,8 +6,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { api, money, short } from '@/lib/api'
 import { useApp } from '@/lib/state'
+import { addrOf } from '@/lib/addr'
 import { Attribution, Badge, Btn, Card, Icon, Pill, T } from '@/components/ui'
 import { C, PEACH } from '@/constants/theme'
+export { ErrorScreen as ErrorBoundary } from '@/components/error-screen'
 
 const POPULAR = ['usd', 'eur', 'gbp', 'ngn', 'inr', 'brl', 'jpy', 'kes', 'zar', 'cad', 'aud', 'mxn', 'php', 'try', 'idr']
 
@@ -15,7 +17,7 @@ export default function Me() {
   const insets = useSafeAreaInsets()
   const { net, setNet, vs, setVs } = useApp()
   const { account, connect, disconnect } = useMobileWallet()
-  const addr = account?.address.toBase58()
+  const addr = addrOf(account)
   const wallet = useQuery({ queryKey: ['wallet', net, addr], queryFn: () => api.wallet(net, addr!), enabled: !!addr })
   const drops = useQuery({ queryKey: ['drops', net, vs, undefined, undefined], queryFn: () => api.drops(net, vs) })
   const [err, setErr] = useState<string | null>(null)

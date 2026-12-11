@@ -11,6 +11,10 @@ import { C } from '@/constants/theme'
 // The package's class typings don't line up with this React version, so give it a plain component type.
 const Web = WebView as unknown as ComponentType<WebViewProps & { ref?: Ref<WebView> }>
 
+export type MapCommand =
+  | { name: 'locate' | 'world'; n: number }
+  | { name: 'fly'; lat: number; lng: number; zoom: number; n: number }
+
 export type MapPin = { id: string; lat: number; lng: number; label: string; live: boolean }
 type Props = {
   drops: Drop[]
@@ -22,8 +26,10 @@ type Props = {
   interactive?: boolean
   onOpen?: (id: string) => void
   onState?: (s: 'ready' | 'error', detail?: string) => void
-  /** Change n to run it again: fly to your spot, or back out to the globe. */
-  command?: { name: 'locate' | 'world'; n: number }
+  /** Called when the map stops moving, with the point in the middle of the screen. */
+  onCenter?: (c: { lat: number; lng: number; zoom: number }) => void
+  /** Change n to run it again: fly to your spot, back out to the globe, or fly to a place. */
+  command?: MapCommand
   style?: StyleProp<ViewStyle>
 }
 
@@ -35,6 +41,7 @@ export function WorldMap({
   interactive = true,
   onOpen,
   onState,
+  onCenter,
   command,
   style,
 }: Props) {
@@ -67,8 +74,11 @@ export function WorldMap({
 
   useEffect(() => {
     if (!ready || !command) return
-    const fn = command.name === 'locate' ? 'dropLocate' : 'dropWorld'
-    web.current?.injectJavaScript(`window.${fn} && window.${fn}(); true;`)
+    const js =
+      command.name === 'fly'
+        ? `window.dropFly && window.dropFly(${Number(command.lng)},${Number(command.lat)},${Number(command.zoom)}); true;`
+        : `window.${command.name === 'locate' ? 'dropLocate' : 'dropWorld'} && window.${command.name === 'locate' ? 'dropLocate' : 'dropWorld'}(); true;`
+    web.current?.injectJavaScript(js)
   }, [command?.n, ready])
 
   const onMessage = (e: WebViewMessageEvent) => {
@@ -82,6 +92,7 @@ export function WorldMap({
         onState?.('error', m.detail)
         console.log('[map] error', m.detail)
       } else if (m.type === 'open' && typeof m.id === 'string') onOpen?.(m.id)
+      else if (m.type === 'center' && Number.isFinite(m.lat) && Number.isFinite(m.lng)) onCenter?.({ lat: m.lat, lng: m.lng, zoom: m.zoom })
     } catch {}
   }
 
@@ -142,7 +153,13 @@ function boot(){
     try{map.setSky({'atmosphere-blend':['interpolate',['linear'],['zoom'],0,1,5,1,7,0]})}catch(e){}
     map.addSource('walk',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
     map.addLayer({id:'walk',type:'line',source:'walk',paint:{'line-color':'${C.orange}','line-width':4,'line-dasharray':[1.2,1.4]},layout:{'line-cap':'round'}});
-    draw(true);isReady=true;post({type:'ready'});
+    // Extra borders for states, local governments and districts as you zoom in.
+    try{ if(map.getSource('openmaptiles')){
+      map.addLayer({id:'drop-admin',type:'line',source:'openmaptiles','source-layer':'boundary',minzoom:4,
+        filter:['all',['>=',['get','admin_level'],4],['<=',['get','admin_level'],8],['!=',['get','maritime'],1]],
+        paint:{'line-color':'rgba(255,106,26,0.55)','line-width':['interpolate',['linear'],['zoom'],4,0.6,10,1.6],'line-dasharray':[3,2]}});
+    } }catch(e){}
+    draw(true);isReady=true;post({type:'ready'});sendCenter();
   }
   map.on('style.load',onStyle);map.on('load',onStyle);
   setTimeout(function(){if(!isReady)post({type:'error',detail:'map timed out'})},25000);
@@ -150,12 +167,18 @@ function boot(){
   ['mousedown','touchstart','wheel','dragstart'].forEach(function(ev){map.on(ev,function(){touched=true})});
   function spinStep(){ if(!S.spin||touched||S.focusId||map.getZoom()>3){spinning=false;return}
     spinning=true;var c=map.getCenter();c.lng-=6;map.easeTo({center:c,duration:1000,easing:function(n){return n}});}
-  map.on('moveend',function(){if(spinning)spinStep()});
+  function sendCenter(){var c=map.getCenter();post({type:'center',lat:c.lat,lng:c.lng,zoom:map.getZoom()})}
+  map.on('moveend',function(){if(spinning)spinStep();else sendCenter()});
+  // Tap anywhere to zoom in there: world, country, state, local government, street.
+  var markerTap=false;
+  map.on('click',function(e){ if(!S.interactive)return; if(markerTap){markerTap=false;return}
+    touched=true;spinning=false;var z=map.getZoom();var nz=z<3?5:z<5.5?7.5:z<8?10.5:z<11?13.5:z<14?16:Math.min(18,z+1.5);
+    map.flyTo({center:e.lngLat,zoom:nz,duration:1400}) });
   function draw(first){
     var seen={};
     S.pins.forEach(function(p){seen[p.id]=1;var m=markers[p.id];
       var cls='pin'+(p.live?'':' empty')+(p.id===S.focusId?' focus':'');
-      if(!m){var el=document.createElement('div');el.innerHTML='<i></i><span></span>';el.onclick=function(ev){ev.stopPropagation();post({type:'open',id:p.id})};
+      if(!m){var el=document.createElement('div');el.innerHTML='<i></i><span></span>';el.onclick=function(ev){ev.stopPropagation();markerTap=true;setTimeout(function(){markerTap=false},400);post({type:'open',id:p.id})};
         m=markers[p.id]=new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([p.lng,p.lat]).addTo(map)}
       m.getElement().className=cls;m.getElement().querySelector('span').textContent=p.label;m.setLngLat([p.lng,p.lat]);});
     Object.keys(markers).forEach(function(k){if(!seen[k]){markers[k].remove();delete markers[k]}});
@@ -172,6 +195,7 @@ function boot(){
   window.dropUpdate=function(n){var hadMe=!!S.me;S=n;draw(false);
     if(!hadMe&&S.me&&!S.focusId&&!touched){touched=true;map.flyTo({center:[S.me.lng,S.me.lat],zoom:3.2,duration:2500})}};
   window.dropLocate=function(){if(S.me){touched=true;map.flyTo({center:[S.me.lng,S.me.lat],zoom:15,duration:2200})}};
+  window.dropFly=function(lng,lat,z){touched=true;spinning=false;map.flyTo({center:[lng,lat],zoom:z,duration:2200})};
   window.dropWorld=function(){touched=false;map.flyTo({zoom:1.4,duration:1800});setTimeout(spinStep,1900)};
 }
 next();

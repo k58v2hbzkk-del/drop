@@ -11,9 +11,13 @@ import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import bs58 from 'bs58'
 import { api, claimMessage, distanceText, explorer, money, short, tokens } from '@/lib/api'
 import { useApp } from '@/lib/state'
+import { addrOf } from '@/lib/addr'
+import { areaLine } from '@/lib/geo'
+import { useArea } from '@/components/place-ui'
 import { Attribution, Badge, BusyOverlay, Btn, CrateImg, Icon, SlotTrack, T } from '@/components/ui'
 import { C, PEACH } from '@/constants/theme'
 import { WorldMap } from '@/components/world-map'
+export { ErrorScreen as ErrorBoundary } from '@/components/error-screen'
 
 const R = 6_371_000
 const rad = (d: number) => (d * Math.PI) / 180
@@ -61,7 +65,7 @@ export default function Hunt() {
   const dir = d && here ? bearing(here, d) : null
   const arrow = dir == null ? 0 : dir - (heading ?? 0)
   const inRange = dist != null && dist <= radius
-  const claimed = !!(d && account && d.claims.some((c) => c.to === account.address.toBase58()))
+  const claimed = !!(d && account && d.claims.some((c) => c.to === addrOf(account)))
 
   // Hot/cold: the closer you are, the faster and harder the phone taps.
   const distRef = useRef<number | null>(null)
@@ -104,7 +108,8 @@ export default function Hunt() {
     try {
       setBusy('Connecting wallet…')
       const acct = account ?? (await connect())
-      const wallet = acct.address.toBase58()
+      const wallet = addrOf(acct)
+      if (!wallet) throw new Error('Could not read your wallet address. Tap Disconnect in Me, then connect again.')
       const ts = Math.floor(Date.now() / 1000)
       const msg = claimMessage({ net, id: d.id, wallet, lat: here.lat, lng: here.lng, ts })
       setBusy('Sign in your wallet…')
@@ -143,6 +148,8 @@ export default function Hunt() {
     if (dist < 1000) return 'Cold, keep walking'
     return 'Far away'
   }, [dist, inRange])
+
+  const dropArea = useArea(d ? { lat: d.lat, lng: d.lng, zoom: 16 } : null)
 
   if (won && d) {
     return (
@@ -367,6 +374,14 @@ export default function Hunt() {
                 </View>
                 {d.sgt ? <Badge text="Seekers only" tone="dark" /> : null}
               </View>
+              {dropArea ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Icon name="pin" size={16} color={C.orange} />
+                  <T w="m" size={13} color={C.ink2} style={{ flex: 1 }} numberOfLines={2}>
+                    {areaLine(dropArea)}
+                  </T>
+                </View>
+              ) : null}
               {d.note ? (
                 <View style={{ backgroundColor: C.card, borderRadius: 16, padding: 14 }}>
                   <T w="s" size={12} color={C.muted}>

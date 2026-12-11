@@ -2,7 +2,17 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { LinearGradient } from 'expo-linear-gradient'
 import { router } from 'expo-router'
 import { useMemo, useRef, useState } from 'react'
-import { Dimensions, NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, Share, Switch, TextInput, View } from 'react-native'
+import {
+  Dimensions,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Pressable,
+  ScrollView,
+  Share,
+  Switch,
+  TextInput,
+  View,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { VersionedTransaction } from '@solana/web3.js'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
@@ -10,8 +20,10 @@ import { toByteArray } from 'react-native-quick-base64'
 import * as Haptics from 'expo-haptics'
 import { api, Asset, money, tokens } from '@/lib/api'
 import { useApp } from '@/lib/state'
+import { addrOf } from '@/lib/addr'
 import { Attribution, Badge, BusyOverlay, Btn, Card, CrateImg, Icon, MetalCard, T } from '@/components/ui'
 import { C, PEACH } from '@/constants/theme'
+export { ErrorScreen as ErrorBoundary } from '@/components/error-screen'
 
 const W = Dimensions.get('window').width
 const CARD_W = Math.min(260, W * 0.64)
@@ -29,10 +41,15 @@ function niceSteps(rate: number): number[] {
 export default function Make() {
   const insets = useSafeAreaInsets()
   const qc = useQueryClient()
-  const { net, vs, here, locationStatus, askLocation } = useApp()
+  const { net, vs, here, locationStatus, askLocation, spot, setSpot } = useApp()
   const { account, connect, signAndSendTransactions, connection } = useMobileWallet()
   const assetsQ = useQuery({ queryKey: ['assets', net, vs], queryFn: () => api.assets(net, vs) })
-  const walletQ = useQuery({ queryKey: ['wallet', net, account?.address.toBase58()], queryFn: () => api.wallet(net, account!.address.toBase58()), enabled: !!account, refetchInterval: 20_000 })
+  const walletQ = useQuery({
+    queryKey: ['wallet', net, addrOf(account)],
+    queryFn: () => api.wallet(net, addrOf(account)!),
+    enabled: !!account,
+    refetchInterval: 20_000,
+  })
   const assets = assetsQ.data?.assets ?? []
   const [idx, setIdx] = useState(0)
   const asset: Asset | undefined = assets[Math.min(idx, assets.length - 1)]
@@ -55,12 +72,18 @@ export default function Make() {
   const fiatNum = Number(fiat.replace(/,/g, '')) || 0
   const tokenAmount = asset && asset.price > 0 ? fiatNum / asset.price : 0
   const raw = asset ? BigInt(Math.floor(tokenAmount * 10 ** asset.decimals)) : 0n
-  const balance = asset ? walletQ.data?.balances[asset.mint] ?? 0 : 0
+  const balance = asset ? (walletQ.data?.balances[asset.mint] ?? 0) : 0
   const feeSol = (890_880 + slots * 5000 + (asset && asset.mint !== 'native' ? slots * 2_100_000 : 0)) / 1e9
   const needSol = (asset?.mint === 'native' ? tokenAmount : 0) + feeSol + 0.00001
   const solBalance = walletQ.data?.balances.native ?? 0
-  const short = account && walletQ.data ? (asset?.mint === 'native' ? solBalance < needSol : balance < tokenAmount || solBalance < feeSol) : false
-  const canDrop = !!asset && asset.safety?.ok !== false && raw >= BigInt(slots) && !!here && !here.mocked && !busy
+  const short =
+    account && walletQ.data
+      ? asset?.mint === 'native'
+        ? solBalance < needSol
+        : balance < tokenAmount || solBalance < feeSol
+      : false
+  const canDrop =
+    !!asset && asset.safety?.ok !== false && raw >= BigInt(slots) && (!!spot || (!!here && !here.mocked)) && !busy
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const i = Math.round(e.nativeEvent.contentOffset.x / (CARD_W + GAP))
@@ -71,14 +94,27 @@ export default function Make() {
   }
 
   async function drop() {
-    if (!asset || !here) return
+    const at = spot ?? here
+    if (!asset || !at) return
     setError(null)
     try {
       setBusy('Connecting wallet…')
       const acct = account ?? (await connect())
-      const creator = acct.address.toBase58()
+      const creator = addrOf(acct)
+      if (!creator) throw new Error('Could not read your wallet address. Tap Disconnect in Me, then connect again.')
       setBusy('Preparing your drop…')
-      const prep = await api.prepare({ net, creator, mint: asset.mint, amount: raw.toString(), slots, lat: here.lat, lng: here.lng, mocked: here.mocked, note, sgt: net === 'mainnet' && sgt })
+      const prep = await api.prepare({
+        net,
+        creator,
+        mint: asset.mint,
+        amount: raw.toString(),
+        slots,
+        lat: at.lat,
+        lng: at.lng,
+        mocked: spot ? false : Boolean(here?.mocked),
+        note,
+        sgt: net === 'mainnet' && sgt,
+      })
       const tx = VersionedTransaction.deserialize(toByteArray(prep.transaction))
       setBusy('Approve in your wallet…')
       const { context } = await connection.getLatestBlockhashAndContext()
@@ -113,7 +149,8 @@ export default function Make() {
             Dropped.
           </T>
           <T w="m" size={15} color={C.ink2} style={{ textAlign: 'center', maxWidth: 300 }}>
-            {money(fiatNum, vs)} of {asset?.symbol} is hidden right here, for {slots} {slots === 1 ? 'person' : 'people'}. Tell them where to look.
+            {money(fiatNum, vs)} of {asset?.symbol} is hidden {spot ? `at ${spot.label}` : 'right here'}, for {slots}{' '}
+            {slots === 1 ? 'person' : 'people'}. Tell them where to look.
           </T>
           <View style={{ alignSelf: 'stretch', gap: 10, marginTop: 20 }}>
             <Btn
@@ -121,7 +158,7 @@ export default function Make() {
               icon={<Icon name="share" color="#fff" size={18} />}
               onPress={() =>
                 Share.share({
-                  message: `I just hid ${money(fiatNum, vs)} of ${asset?.symbol} somewhere near me 👀 First ${slots} to find it keep it. Open Drop and follow the arrow.`,
+                  message: `I just hid ${money(fiatNum, vs)} of ${asset?.symbol} ${spot ? `somewhere around ${spot.label}` : 'somewhere near me'} 👀 First ${slots} to find it keep it. Open Drop and follow the arrow.`,
                 })
               }
             />
@@ -143,15 +180,27 @@ export default function Make() {
 
   return (
     <View style={{ flex: 1, backgroundColor: '#fff' }}>
-      <BusyOverlay text={busy} sub={busy === 'Approve in your wallet…' ? 'Your wallet shows the exact amount before anything moves.' : busy === 'Hiding your drop…' ? 'Waiting for Solana to confirm. Usually a few seconds.' : undefined} />
+      <BusyOverlay
+        text={busy}
+        sub={
+          busy === 'Approve in your wallet…'
+            ? 'Your wallet shows the exact amount before anything moves.'
+            : busy === 'Hiding your drop…'
+              ? 'Waiting for Solana to confirm. Usually a few seconds.'
+              : undefined
+        }
+      />
       <LinearGradient colors={PEACH} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 300 }} />
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 14, paddingBottom: 150 }} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={{ paddingTop: insets.top + 14, paddingBottom: 150 }}
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={{ paddingHorizontal: 20, gap: 4 }}>
           <T w="x" size={30}>
             Make a drop
           </T>
           <T w="m" size={14} color={C.ink2}>
-            Pick what to hide. It goes exactly where you're standing.
+            Pick what to hide, then where: right here or anywhere in the world.
           </T>
         </View>
 
@@ -167,11 +216,25 @@ export default function Make() {
         >
           {(assets.length ? assets : [null, null]).map((a, i) =>
             a ? (
-              <Pressable key={a.key} onPress={() => scroller.current?.scrollTo({ x: i * (CARD_W + GAP), animated: true })} style={{ opacity: i === idx ? 1 : 0.55, transform: [{ scale: i === idx ? 1 : 0.92 }] }}>
-                <MetalCard kind={a.card} symbol={a.symbol} name={a.name} price={money(a.price, vs)} sub={a.change24h != null ? `${a.change24h >= 0 ? '+' : ''}${a.change24h.toFixed(1)}% 24h` : undefined} width={CARD_W} />
+              <Pressable
+                key={a.key}
+                onPress={() => scroller.current?.scrollTo({ x: i * (CARD_W + GAP), animated: true })}
+                style={{ opacity: i === idx ? 1 : 0.55, transform: [{ scale: i === idx ? 1 : 0.92 }] }}
+              >
+                <MetalCard
+                  kind={a.card}
+                  symbol={a.symbol}
+                  name={a.name}
+                  price={money(a.price, vs)}
+                  sub={a.change24h != null ? `${a.change24h >= 0 ? '+' : ''}${a.change24h.toFixed(1)}% 24h` : undefined}
+                  width={CARD_W}
+                />
               </Pressable>
             ) : (
-              <View key={i} style={{ width: CARD_W, height: CARD_W * 1.45, borderRadius: 26, backgroundColor: C.card }} />
+              <View
+                key={i}
+                style={{ width: CARD_W, height: CARD_W * 1.45, borderRadius: 26, backgroundColor: C.card }}
+              />
             ),
           )}
         </ScrollView>
@@ -183,11 +246,23 @@ export default function Make() {
                 <T w="b" size={15}>
                   Safety check
                 </T>
-                <Badge text={asset.safety.ok ? 'Safe to drop' : 'Blocked'} tone={asset.safety.ok ? 'green' : 'orange'} />
+                <Badge
+                  text={asset.safety.ok ? 'Safe to drop' : 'Blocked'}
+                  tone={asset.safety.ok ? 'green' : 'orange'}
+                />
               </View>
               {asset.safety.checks.map((c) => (
                 <View key={c.label} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-                  <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: c.ok ? '#DCFCE7' : '#FEE2E2', alignItems: 'center', justifyContent: 'center' }}>
+                  <View
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: 11,
+                      backgroundColor: c.ok ? '#DCFCE7' : '#FEE2E2',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
                     <Icon name="check" size={13} color={c.ok ? C.green : C.red} />
                   </View>
                   <View style={{ flex: 1 }}>
@@ -222,7 +297,18 @@ export default function Make() {
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               {steps.map((s) => (
-                <Pressable key={s} onPress={() => setFiat(String(s))} style={{ flex: 1, height: 38, borderRadius: 19, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' }}>
+                <Pressable
+                  key={s}
+                  onPress={() => setFiat(String(s))}
+                  style={{
+                    flex: 1,
+                    height: 38,
+                    borderRadius: 19,
+                    backgroundColor: C.card,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
                   <T w="s" size={12}>
                     {money(s, vs)}
                   </T>
@@ -232,7 +318,9 @@ export default function Make() {
             {asset && (
               <T w="m" size={13} color={C.ink2}>
                 = {tokens(tokenAmount, asset.symbol)}
-                {account && walletQ.data ? `  ·  you have ${tokens(asset.mint === 'native' ? solBalance : balance, asset.symbol)}` : ''}
+                {account && walletQ.data
+                  ? `  ·  you have ${tokens(asset.mint === 'native' ? solBalance : balance, asset.symbol)}`
+                  : ''}
               </T>
             )}
           </Card>
@@ -248,7 +336,17 @@ export default function Make() {
                 </T>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-                <Pressable onPress={() => setSlots(Math.max(1, slots - 1))} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' }}>
+                <Pressable
+                  onPress={() => setSlots(Math.max(1, slots - 1))}
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 20,
+                    backgroundColor: C.card,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
                   <T w="b" size={20}>
                     −
                   </T>
@@ -256,7 +354,17 @@ export default function Make() {
                 <T w="x" size={22}>
                   {slots}
                 </T>
-                <Pressable onPress={() => setSlots(Math.min(50, slots + 1))} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}>
+                <Pressable
+                  onPress={() => setSlots(Math.min(50, slots + 1))}
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 20,
+                    backgroundColor: C.ink,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
                   <T w="b" size={20} color="#fff">
                     +
                   </T>
@@ -268,7 +376,15 @@ export default function Make() {
               onChangeText={(t) => setNote(t.slice(0, 80))}
               placeholder="A hint, e.g. under the big mango tree 🌳"
               placeholderTextColor={C.muted}
-              style={{ fontFamily: 'PlusJakartaSans_500Medium', fontSize: 14, color: C.ink, backgroundColor: C.card, borderRadius: 16, paddingHorizontal: 14, height: 48 }}
+              style={{
+                fontFamily: 'PlusJakartaSans_500Medium',
+                fontSize: 14,
+                color: C.ink,
+                backgroundColor: C.card,
+                borderRadius: 16,
+                paddingHorizontal: 14,
+                height: 48,
+              }}
             />
             {net === 'mainnet' && (
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -280,39 +396,99 @@ export default function Make() {
                     One claim per Seeker phone, checked with the Seeker Genesis Token. Stops wallet farmers.
                   </T>
                 </View>
-                <Switch value={sgt} onValueChange={setSgt} trackColor={{ true: C.orange, false: C.line }} thumbColor="#fff" />
+                <Switch
+                  value={sgt}
+                  onValueChange={setSgt}
+                  trackColor={{ true: C.orange, false: C.line }}
+                  thumbColor="#fff"
+                />
               </View>
             )}
           </Card>
 
-          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: C.orangeSoft, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="pin" color={C.orange} />
-            </View>
-            <View style={{ flex: 1 }}>
-              {locationStatus !== 'granted' ? (
-                <Pressable onPress={askLocation}>
-                  <T w="b" size={14}>
-                    Turn on location
-                  </T>
-                  <T size={12} color={C.muted}>
-                    A drop is placed where you stand
+          <Card style={{ gap: 12 }}>
+            <T w="b" size={15}>
+              Where should it go?
+            </T>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {[
+                { key: 'here', label: 'Right here', on: !spot },
+                { key: 'map', label: 'Pick on map', on: !!spot },
+              ].map((o) => (
+                <Pressable
+                  key={o.key}
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {})
+                    if (o.key === 'here') setSpot(null)
+                    else router.push('/pick')
+                  }}
+                  style={{
+                    flex: 1,
+                    height: 44,
+                    borderRadius: 22,
+                    backgroundColor: o.on ? C.ink : C.card,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexDirection: 'row',
+                    gap: 6,
+                  }}
+                >
+                  <Icon name={o.key === 'here' ? 'pin' : 'globe'} size={16} color={o.on ? C.orange : C.ink} />
+                  <T w="b" size={13} color={o.on ? '#fff' : C.ink}>
+                    {o.label}
                   </T>
                 </Pressable>
-              ) : here ? (
-                <>
-                  <T w="b" size={14}>
-                    {here.mocked ? 'Fake location detected' : 'Placing it right here'}
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 14,
+                  backgroundColor: C.orangeSoft,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Icon name={spot ? 'globe' : 'pin'} color={C.orange} />
+              </View>
+              <View style={{ flex: 1 }}>
+                {spot ? (
+                  <Pressable onPress={() => router.push('/pick')}>
+                    <T w="b" size={14} numberOfLines={2}>
+                      {spot.label}
+                    </T>
+                    <T size={12} color={C.muted}>
+                      Picked on the map · tap to change · claim within 40 m
+                    </T>
+                  </Pressable>
+                ) : locationStatus !== 'granted' ? (
+                  <Pressable onPress={askLocation}>
+                    <T w="b" size={14}>
+                      Turn on location
+                    </T>
+                    <T size={12} color={C.muted}>
+                      Or pick any spot on the map instead
+                    </T>
+                  </Pressable>
+                ) : here ? (
+                  <>
+                    <T w="b" size={14}>
+                      {here.mocked ? 'Fake location detected' : 'Placing it right here'}
+                    </T>
+                    <T size={12} color={here.mocked ? C.red : C.muted}>
+                      {here.mocked
+                        ? 'Turn off mock-location apps'
+                        : `GPS accurate to ±${Math.round(here.accuracy ?? 0)} m · claim within 40 m`}
+                    </T>
+                  </>
+                ) : (
+                  <T w="m" size={13} color={C.muted}>
+                    Finding you…
                   </T>
-                  <T size={12} color={here.mocked ? C.red : C.muted}>
-                    {here.mocked ? 'Turn off mock-location apps' : `GPS accurate to ±${Math.round(here.accuracy ?? 0)} m · claim within 40 m`}
-                  </T>
-                </>
-              ) : (
-                <T w="m" size={13} color={C.muted}>
-                  Finding you…
-                </T>
-              )}
+                )}
+              </View>
             </View>
           </Card>
 
@@ -328,7 +504,7 @@ export default function Make() {
                 setError(null)
                 try {
                   setBusy('Asking the faucet…')
-                  await api.faucet(account.address.toBase58())
+                  await api.faucet(addrOf(account)!)
                   await new Promise((r) => setTimeout(r, 2500))
                   walletQ.refetch()
                 } catch (e) {
@@ -344,7 +520,12 @@ export default function Make() {
               {error}
             </T>
           )}
-          <Btn title={busy ?? (fiatNum > 0 ? `Drop ${money(fiatNum, vs)}` : 'Enter an amount')} onPress={drop} disabled={!canDrop || fiatNum <= 0} busy={!!busy} />
+          <Btn
+            title={busy ?? (fiatNum > 0 ? `Drop ${money(fiatNum, vs)}` : 'Enter an amount')}
+            onPress={drop}
+            disabled={!canDrop || fiatNum <= 0}
+            busy={!!busy}
+          />
           <Attribution />
         </View>
       </ScrollView>
