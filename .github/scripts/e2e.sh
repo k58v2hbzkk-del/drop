@@ -50,7 +50,7 @@ tabs() {
 }
 launch() { adb shell am force-stop $APP; adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 18; tabs; }
 up() { adb shell input swipe 540 1500 540 500 300; sleep 1; }
-stap() { # tap, scrolling down the page up to 4 times to find it
+stapre() { # tap, scrolling down the page up to 4 times to find it
   for i in 1 2 3 4 5; do tapre "$1" && return 0; up; done; return 1
 }
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
