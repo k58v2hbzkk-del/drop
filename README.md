@@ -1,5 +1,85 @@
 # Drop
 
-Hide real money in real places. A native Android app for Solana Seeker, built on Coingecko API data.
+**Hide real money in real places.**
 
-Full README coming with the first release. Data by Coingecko API.
+Drop is a native Android app for the Solana Seeker. You stand somewhere, put real tokens (SOL, USDC or SKR) in a drop, and leave a short clue. Anyone who walks to that exact spot can claim a share, straight to their wallet. Nothing to install on a computer, no gas for the person who finds it.
+
+Built for Long Tail, the Coingecko API × Superteam hackathon on Solana, Seeker Mobile Apps track (Dec 1 to 15, 2026).
+
+**Who it's for:** anyone who wants to get people off the couch with real money. Creators running a scavenger hunt, a shop handing out a reward to people who come in, friends hiding a birthday gift in a park, a community welcoming new Seeker owners in their city.
+
+**The problem it solves:** sending crypto is easy, but it never brings anyone anywhere. Airdrops get farmed by bots from a desk. Drop ties a payout to a place, so the only way to claim is to show up, and a drop can be locked to real Seeker phones so one person can't claim it fifty times.
+
+## Try it
+
+1. Download the APK: [drop.apk (latest release)](https://github.com/k58v2hbzkk-del/drop/releases/latest/download/drop.apk). It installs on any Android 10+ phone, Seeker included. Allow "install unknown apps" when Android asks.
+2. Open Drop. It starts in **Test mode** (Solana devnet), so you can try everything without real money.
+3. Connect a wallet (Seed Vault on Seeker, or Phantom / Solflare on any Android phone, set to devnet for Test mode).
+4. **Make** tab: tap **Get free test SOL**, pick an amount and how many people can claim, write a clue, and **Make a drop** where you're standing.
+5. **Home** tab: your drop shows up with its distance. Open it, walk within 40 m, and **Claim**. The phone taps faster the closer you get.
+6. Switch to **Mainnet** on the **Me** tab to drop real SOL, USDC or SKR.
+
+## How it works
+
+- **Make a drop:** the app reads your GPS (fake-location apps are refused), the server builds one transaction that moves your tokens into a fresh wallet for that drop and writes the drop's details (place, amount, number of claims, clue) into an on-chain memo. You sign and send it with Mobile Wallet Adapter.
+- **Find a drop:** the home screen lists live drops nearest first, valued in your own currency. The hunt screen has a compass arrow and hot/cold haptics.
+- **Claim:** when you're inside the radius, your wallet signs a short message with the drop id, your position and the time. The server checks the signature, the distance and (if the drop asks for it) your Seeker Genesis Token, then pays you from the drop wallet. The drop wallet pays the fee, so the finder needs no SOL. The last claimer gets the leftover rent back too.
+- **Everything is on chain:** drops and claims are read back from Solana memos, so the server keeps no database. Each claim links to Solscan.
+
+## How Coingecko API is used
+
+Coingecko data drives what you can drop and what a drop is worth. All calls happen on the server, so the API key never ships in the APK.
+
+| What | Endpoint | Where you see it |
+|---|---|---|
+| SOL and USDC price with 24h change | `/simple/price` | Metal cards on the Make tab, drop values on Home |
+| SKR (and any SPL token) price | `/onchain/simple/networks/solana/token_price/{mint}` | SKR card, drop values |
+| Show money in your own currency | `/exchange_rates` | Every price in the app, in your phone region's currency (change it on the Me tab) |
+| Token safety gate before anyone can fund a drop | `/onchain/networks/solana/tokens/{mint}` (liquidity) and `/onchain/networks/solana/tokens/{mint}/info` (mint and freeze authority, GeckoTerminal trust score) | "Safe to drop" / "Blocked" badge on the Make tab. The server refuses to build a drop for a token that fails. |
+
+"Data by Coingecko API" is shown on every screen that shows prices.
+
+## How Solana is used
+
+- **Mobile Wallet Adapter** (`@wallet-ui/react-native-web3js`) to connect, sign and send the funding transaction, and to sign the claim message. Works with Seed Vault on Seeker.
+- **Seeker Genesis Token check:** a drop can be set to "one claim per Seeker". The server looks up the claimer's SGT (Token-2022 group member of `GT22s89nU4iWFkNXj1Bw6uYhJJWDRPpShHt4Bk8f99Te`) and allows one claim per SGT, so the drop can't be farmed by many wallets.
+- **SKR**, Seeker's own token, can be dropped alongside SOL and USDC.
+- **SPL Token and Token-2022 transfers**, associated token accounts created for the finder, and the drop wallet closed on the last claim.
+- **SPL Memo** holds each drop's and claim's data on chain.
+- Devnet for Test mode, with a built-in faucet button; mainnet for real drops.
+
+## Run it yourself
+
+### The API (`server/`)
+
+```bash
+cd server
+cp .env.example .env   # add your Coingecko key and a random DROP_SECRET
+npm ci --include=dev
+npm run build
+npm start              # http://localhost:3000/api/health
+```
+
+One-click deploy on Render: `render.yaml` sets up the `drop-api` web service (free plan). Add `COINGECKO_API_KEY` in the Render dashboard; `DROP_SECRET` is generated for you.
+
+### The app
+
+The app only needs the API's URL, set in `app.json` (`expo.extra.apiUrl`) or with `EXPO_PUBLIC_API_URL`. No keys live in the app.
+
+```bash
+npm ci
+npx expo prebuild --platform android
+cd android && ./gradlew assembleRelease
+```
+
+Or let GitHub build it: `.github/workflows/apk.yml` builds the APK on every push to `main` and attaches it to a release.
+
+## Screenshots
+
+See `docs/screenshots/`.
+
+## Built during the hackathon
+
+Everything in this repo was built from Dec 11, 2026, during the Long Tail build window.
+
+Data by Coingecko API.

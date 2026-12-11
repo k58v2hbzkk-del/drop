@@ -60,8 +60,13 @@ export async function priceUsd(mint: string): Promise<Px> {
 export type SafetyCheck = { label: string; ok: boolean; detail: string }
 export type Safety = { ok: boolean; checks: SafetyCheck[]; name?: string; symbol?: string; image?: string; decimals?: number; liquidityUsd?: number }
 
-// Big stablecoins keep a mint and freeze key by design; everything else must have given both up.
-const TRUSTED_AUTHORITY = new Set([USDC, 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'])
+// Some well-known tokens keep a mint or freeze key by design; everything else must have given both up.
+// USDC and USDT are regulated stablecoins. SKR is Seeker's own token, issued by Solana Mobile.
+const TRUSTED_AUTHORITY = new Map<string, string>([
+  [USDC, 'regulated stablecoin'],
+  ['Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', 'regulated stablecoin'],
+  [SKR, "Seeker's own token, issued by Solana Mobile"],
+])
 const fmtUsd = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `$${(n / 1e3).toFixed(0)}K` : `$${n.toFixed(0)}`)
 
 /** Can this token be dropped? Checked with Coingecko's onchain data before anyone can fund a drop with it. */
@@ -76,12 +81,13 @@ export async function safetyOf(mint: string): Promise<Safety> {
   const liq = Number(t.total_reserve_in_usd ?? 0)
   const checks: SafetyCheck[] = []
   checks.push({ label: 'Real liquidity', ok: liq >= ENV.MIN_LIQUIDITY_USD, detail: `${fmtUsd(liq)} in Solana pools (needs ${fmtUsd(ENV.MIN_LIQUIDITY_USD)})` })
-  const trusted = TRUSTED_AUTHORITY.has(mint)
+  const why = TRUSTED_AUTHORITY.get(mint)
+  const trusted = Boolean(why)
   const mintAuth = i.mint_authority
   const freezeAuth = i.freeze_authority
   const none = (v: unknown) => v == null || v === 'no' || v === ''
-  checks.push({ label: 'No new supply', ok: trusted || none(mintAuth), detail: none(mintAuth) ? 'Nobody can mint more' : trusted ? 'Issuer can mint (regulated stablecoin)' : 'Someone can still mint more' })
-  checks.push({ label: "Can't be frozen", ok: trusted || none(freezeAuth), detail: none(freezeAuth) ? 'Nobody can freeze it' : trusted ? 'Issuer can freeze (regulated stablecoin)' : 'Someone can freeze your tokens' })
+  checks.push({ label: 'No new supply', ok: trusted || none(mintAuth), detail: none(mintAuth) ? 'Nobody can mint more' : trusted ? `Issuer can mint (${why})` : 'Someone can still mint more' })
+  checks.push({ label: "Can't be frozen", ok: trusted || none(freezeAuth), detail: none(freezeAuth) ? 'Nobody can freeze it' : trusted ? `Issuer can freeze (${why})` : 'Someone can freeze your tokens' })
   const score = Number(i.gt_score)
   if (Number.isFinite(score)) checks.push({ label: 'Trust score', ok: score >= 40, detail: `GeckoTerminal score ${score.toFixed(0)}/100` })
   return {
