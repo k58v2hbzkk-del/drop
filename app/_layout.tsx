@@ -14,6 +14,7 @@ export default function RootLayout() {
         <Stack.Screen name="index" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="drop/[id]" options={{ animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="map" options={{ animation: 'fade' }} />
       </Stack>
       <StatusBar style="dark" />
     </AppProviders>

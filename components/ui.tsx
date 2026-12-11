@@ -120,7 +120,7 @@ export function Attribution({ style }: { style?: StyleProp<ViewStyle> }) {
   )
 }
 
-export function Icon({ name, size = 22, color = C.ink }: { name: 'radar' | 'plus' | 'user' | 'back' | 'pin' | 'search' | 'share' | 'check' | 'bolt'; size?: number; color?: string }) {
+export function Icon({ name, size = 22, color = C.ink }: { name: 'radar' | 'plus' | 'user' | 'back' | 'pin' | 'search' | 'share' | 'check' | 'bolt' | 'globe'; size?: number; color?: string }) {
   const s = { stroke: color, strokeWidth: 2, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -154,6 +154,12 @@ export function Icon({ name, size = 22, color = C.ink }: { name: 'radar' | 'plus
       {name === 'share' && <Path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" {...s} />}
       {name === 'check' && <Path d="M5 12.5l4.5 4.5L19 7" {...s} strokeWidth={2.6} />}
       {name === 'bolt' && <Path d="M13 2L4 14h7l-1 8 9-12h-7z" {...s} />}
+      {name === 'globe' && (
+        <>
+          <Circle cx={12} cy={12} r={9} {...s} />
+          <Path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z" {...s} />
+        </>
+      )}
     </Svg>
   )
 }

@@ -13,16 +13,21 @@ import { api, claimMessage, distanceText, explorer, money, short, tokens } from 
 import { useApp } from '@/lib/state'
 import { Attribution, Badge, BusyOverlay, Btn, CrateImg, Icon, SlotTrack, T } from '@/components/ui'
 import { C, PEACH } from '@/constants/theme'
+import { WorldMap } from '@/components/world-map'
 
 const R = 6_371_000
 const rad = (d: number) => (d * Math.PI) / 180
 function metres(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
-  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2
+  const h =
+    Math.sin(rad(b.lat - a.lat) / 2) ** 2 +
+    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2
   return 2 * R * Math.asin(Math.sqrt(h))
 }
 function bearing(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
   const y = Math.sin(rad(b.lng - a.lng)) * Math.cos(rad(b.lat))
-  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lng - a.lng))
+  const x =
+    Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) -
+    Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lng - a.lng))
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360
 }
 const ago = (t: number) => {
@@ -39,12 +44,18 @@ export default function Hunt() {
   const qc = useQueryClient()
   const { net, vs, here, heading, locationStatus, askLocation } = useApp()
   const { account, connect, signMessages } = useMobileWallet()
-  const q = useQuery({ queryKey: ['drop', net, id, vs], queryFn: () => api.drop(net, id!, vs), refetchInterval: 12_000, enabled: !!id })
+  const q = useQuery({
+    queryKey: ['drop', net, id, vs],
+    queryFn: () => api.drop(net, id!, vs),
+    refetchInterval: 12_000,
+    enabled: !!id,
+  })
   const d = q.data?.drop
   const radius = q.data?.radius ?? 40
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [won, setWon] = useState<{ sig: string; amount: string } | null>(null)
+  const [view, setView] = useState<'radar' | 'map'>('radar')
 
   const dist = d && here ? metres(here, d) : null
   const dir = d && here ? bearing(here, d) : null
@@ -63,7 +74,12 @@ export default function Hunt() {
       if (!alive) return
       const m = distRef.current
       if (m != null && m < 600) {
-        const style = m <= radius ? Haptics.ImpactFeedbackStyle.Heavy : m < 120 ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light
+        const style =
+          m <= radius
+            ? Haptics.ImpactFeedbackStyle.Heavy
+            : m < 120
+              ? Haptics.ImpactFeedbackStyle.Medium
+              : Haptics.ImpactFeedbackStyle.Light
         Haptics.impactAsync(style).catch(() => {})
       }
       const period = m == null ? 2000 : Math.max(180, Math.min(2400, m * 6))
@@ -97,7 +113,16 @@ export default function Hunt() {
       // Wallets return either the bare signature or the message with the signature appended.
       const sig = raw.length === 64 ? raw : raw.slice(raw.length - 64)
       setBusy('Opening the crate…')
-      const res = await api.claim(d.id, { net, wallet, lat: here.lat, lng: here.lng, accuracy: here.accuracy, mocked: here.mocked, ts, signature: bs58.encode(sig) })
+      const res = await api.claim(d.id, {
+        net,
+        wallet,
+        lat: here.lat,
+        lng: here.lng,
+        accuracy: here.accuracy,
+        mocked: here.mocked,
+        ts,
+        signature: bs58.encode(sig),
+      })
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
       setWon({ sig: res.signature, amount: res.amount })
       qc.invalidateQueries({ queryKey: ['drops'] })
@@ -149,59 +174,130 @@ export default function Hunt() {
 
   return (
     <View style={{ flex: 1, backgroundColor: '#fff' }}>
-      <BusyOverlay text={busy} sub={busy === 'Sign in your wallet…' ? 'This only proves it is you. No money leaves your wallet.' : busy === 'Opening the crate…' ? 'Checking you are really here, then sending it to you.' : undefined} />
+      <BusyOverlay
+        text={busy}
+        sub={
+          busy === 'Sign in your wallet…'
+            ? 'This only proves it is you. No money leaves your wallet.'
+            : busy === 'Opening the crate…'
+              ? 'Checking you are really here, then sending it to you.'
+              : undefined
+        }
+      />
       <LinearGradient colors={PEACH} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 520 }} />
-      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          paddingTop: insets.top + 8,
+          paddingHorizontal: 20,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <Pressable
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))}
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: 22,
+            backgroundColor: '#fff',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
           <Icon name="back" />
         </Pressable>
-        <T w="b" size={17}>
-          Hunt
-        </T>
+        <View style={{ flexDirection: 'row', backgroundColor: '#fff', borderRadius: 22, padding: 4 }}>
+          {(['radar', 'map'] as const).map((v) => (
+            <Pressable
+              key={v}
+              onPress={() => setView(v)}
+              style={{
+                paddingHorizontal: 18,
+                height: 36,
+                borderRadius: 18,
+                backgroundColor: view === v ? C.ink : 'transparent',
+                justifyContent: 'center',
+              }}
+            >
+              <T w="s" size={13} color={view === v ? '#fff' : C.ink2}>
+                {v === 'radar' ? 'Radar' : 'Map'}
+              </T>
+            </Pressable>
+          ))}
+        </View>
         <View style={{ width: 44 }} />
       </View>
 
       {/* Radar: the arrow points at the drop using your compass; rings mark 40 m, 150 m and 600 m. */}
       <View style={{ alignItems: 'center', marginTop: 6 }}>
-        <View style={{ width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }}>
-          <Svg width={300} height={300} style={{ position: 'absolute' }}>
-            <Defs>
-              <RadialGradient id="g" cx="50%" cy="50%" r="50%">
-                <Stop offset="0" stopColor="#FFFFFF" stopOpacity="1" />
-                <Stop offset="1" stopColor="#FFE2CF" stopOpacity="1" />
-              </RadialGradient>
-            </Defs>
-            <Circle cx={150} cy={150} r={148} fill="url(#g)" />
-            {[148, 104, 60].map((r) => (
-              <Circle key={r} cx={150} cy={150} r={r} stroke="#FFC6A3" strokeWidth={1.2} fill="none" />
-            ))}
-          </Svg>
-          <Animated.View style={[{ position: 'absolute', width: 300, height: 300 }, sweepStyle]}>
-            <Svg width={300} height={300}>
-              <Path d="M150 150 L150 2 A148 148 0 0 1 254 45 Z" fill={C.orange} opacity={0.12} />
+        {view === 'map' && d ? (
+          <WorldMap
+            drops={[d]}
+            me={here}
+            focusId={d.id}
+            spin={false}
+            style={{ width: '90%', height: 300, borderRadius: 28 }}
+          />
+        ) : (
+          <View style={{ width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }}>
+            <Svg width={300} height={300} style={{ position: 'absolute' }}>
+              <Defs>
+                <RadialGradient id="g" cx="50%" cy="50%" r="50%">
+                  <Stop offset="0" stopColor="#FFFFFF" stopOpacity="1" />
+                  <Stop offset="1" stopColor="#FFE2CF" stopOpacity="1" />
+                </RadialGradient>
+              </Defs>
+              <Circle cx={150} cy={150} r={148} fill="url(#g)" />
+              {[148, 104, 60].map((r) => (
+                <Circle key={r} cx={150} cy={150} r={r} stroke="#FFC6A3" strokeWidth={1.2} fill="none" />
+              ))}
             </Svg>
-          </Animated.View>
-          <View style={{ transform: [{ rotate: `${arrow}deg` }] }}>
-            <Svg width={120} height={120} viewBox="0 0 120 120">
-              <G>
-                <Path d="M60 8 L92 92 L60 74 L28 92 Z" fill={inRange ? C.orange : C.ink} />
-              </G>
-            </Svg>
+            <Animated.View style={[{ position: 'absolute', width: 300, height: 300 }, sweepStyle]}>
+              <Svg width={300} height={300}>
+                <Path d="M150 150 L150 2 A148 148 0 0 1 254 45 Z" fill={C.orange} opacity={0.12} />
+              </Svg>
+            </Animated.View>
+            <View style={{ transform: [{ rotate: `${arrow}deg` }] }}>
+              <Svg width={120} height={120} viewBox="0 0 120 120">
+                <G>
+                  <Path d="M60 8 L92 92 L60 74 L28 92 Z" fill={inRange ? C.orange : C.ink} />
+                </G>
+              </Svg>
+            </View>
+            {inRange && (
+              <View style={{ position: 'absolute' }}>
+                <CrateImg size={92} />
+              </View>
+            )}
+            {walkMin != null && !inRange && locationStatus === 'granted' && (
+              <View
+                style={{
+                  position: 'absolute',
+                  top: 18,
+                  right: 6,
+                  backgroundColor: C.ink,
+                  borderRadius: 16,
+                  paddingHorizontal: 12,
+                  height: 32,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  shadowColor: '#000',
+                  shadowOpacity: 0.2,
+                  shadowRadius: 8,
+                  shadowOffset: { width: 0, height: 4 },
+                  elevation: 6,
+                }}
+              >
+                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.orange }} />
+                <T w="b" size={13} color="#fff">
+                  {walkMin > 90 ? 'far' : `${walkMin} min walk`}
+                </T>
+              </View>
+            )}
           </View>
-          {inRange && (
-            <View style={{ position: 'absolute' }}>
-              <CrateImg size={92} />
-            </View>
-          )}
-          {walkMin != null && !inRange && locationStatus === 'granted' && (
-            <View style={{ position: 'absolute', top: 18, right: 6, backgroundColor: C.ink, borderRadius: 16, paddingHorizontal: 12, height: 32, flexDirection: 'row', alignItems: 'center', gap: 6, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}>
-              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.orange }} />
-              <T w="b" size={13} color="#fff">
-                {walkMin > 90 ? 'far' : `${walkMin} min walk`}
-              </T>
-            </View>
-          )}
-        </View>
+        )}
         <T w="x" size={42} style={{ marginTop: 6 }}>
           {locationStatus !== 'granted' ? '—' : distanceText(dist)}
         </T>
@@ -216,15 +312,46 @@ export default function Hunt() {
       </View>
 
       {/* Bottom sheet with the drop's details, like a parcel tracker. */}
-      <View style={{ flex: 1, marginTop: 16, backgroundColor: '#fff', borderTopLeftRadius: 32, borderTopRightRadius: 32, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 20, shadowOffset: { width: 0, height: -6 }, elevation: 10 }}>
+      <View
+        style={{
+          flex: 1,
+          marginTop: 16,
+          backgroundColor: '#fff',
+          borderTopLeftRadius: 32,
+          borderTopRightRadius: 32,
+          shadowColor: '#000',
+          shadowOpacity: 0.08,
+          shadowRadius: 20,
+          shadowOffset: { width: 0, height: -6 },
+          elevation: 10,
+        }}
+      >
         <ScrollView contentContainerStyle={{ padding: 22, paddingBottom: insets.bottom + 24, gap: 16 }}>
-          <View style={{ width: 44, height: 5, borderRadius: 3, backgroundColor: C.line, alignSelf: 'center', marginTop: -8 }} />
+          <View
+            style={{
+              width: 44,
+              height: 5,
+              borderRadius: 3,
+              backgroundColor: C.line,
+              alignSelf: 'center',
+              marginTop: -8,
+            }}
+          />
           {!d ? (
             <T color={C.muted}>{q.isError ? (q.error as Error).message : 'Loading drop…'}</T>
           ) : (
             <>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-                <View style={{ width: 64, height: 64, borderRadius: 18, backgroundColor: C.orangeSoft, alignItems: 'center', justifyContent: 'center' }}>
+                <View
+                  style={{
+                    width: 64,
+                    height: 64,
+                    borderRadius: 18,
+                    backgroundColor: C.orangeSoft,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
                   <CrateImg size={52} />
                 </View>
                 <View style={{ flex: 1 }}>
@@ -253,7 +380,10 @@ export default function Hunt() {
               <View style={{ gap: 8 }}>
                 <View style={{ flexDirection: 'row', gap: 6 }}>
                   {[0, 1, 2].map((i) => (
-                    <View key={i} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i <= stage ? C.orange : C.line }} />
+                    <View
+                      key={i}
+                      style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i <= stage ? C.orange : C.line }}
+                    />
                   ))}
                 </View>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -271,11 +401,26 @@ export default function Hunt() {
                 <SlotTrack slots={d.slots} claimed={d.claimed} />
               </View>
               <View>
-                <Step done label="Hidden" sub={`by ${short(d.creator)} · ${ago(d.createdAt)}`} onPress={() => Linking.openURL(explorer(net, d.signature))} last={d.claims.length === 0 && d.remainingSlots === 0} />
+                <Step
+                  done
+                  label="Hidden"
+                  sub={`by ${short(d.creator)} · ${ago(d.createdAt)}`}
+                  onPress={() => Linking.openURL(explorer(net, d.signature))}
+                  last={d.claims.length === 0 && d.remainingSlots === 0}
+                />
                 {d.claims.map((c, i) => (
-                  <Step key={c.signature} done label={`Found by ${short(c.to)}`} sub={ago(c.at)} onPress={() => Linking.openURL(explorer(net, c.signature))} last={i === d.claims.length - 1 && d.remainingSlots === 0} />
+                  <Step
+                    key={c.signature}
+                    done
+                    label={`Found by ${short(c.to)}`}
+                    sub={ago(c.at)}
+                    onPress={() => Linking.openURL(explorer(net, c.signature))}
+                    last={i === d.claims.length - 1 && d.remainingSlots === 0}
+                  />
                 ))}
-                {d.remainingSlots > 0 && <Step label={`${d.remainingSlots} still out there`} sub={`Get within ${radius} m to claim`} last />}
+                {d.remainingSlots > 0 && (
+                  <Step label={`${d.remainingSlots} still out there`} sub={`Get within ${radius} m to claim`} last />
+                )}
               </View>
 
               {error && (
@@ -290,7 +435,18 @@ export default function Hunt() {
               ) : locationStatus !== 'granted' ? (
                 <Btn title="Turn on location" onPress={askLocation} />
               ) : (
-                <Btn title={busy ?? (inRange ? 'Claim it' : `Walk ${distanceText(dist != null ? Math.max(0, dist - radius) : null)} closer`)} kind={inRange ? 'orange' : 'dark'} disabled={!inRange} busy={!!busy} onPress={claim} />
+                <Btn
+                  title={
+                    busy ??
+                    (inRange
+                      ? 'Claim it'
+                      : `Walk ${distanceText(dist != null ? Math.max(0, dist - radius) : null)} closer`)
+                  }
+                  kind={inRange ? 'orange' : 'dark'}
+                  disabled={!inRange}
+                  busy={!!busy}
+                  onPress={claim}
+                />
               )}
               {here?.mocked && (
                 <T size={12} color={C.red} style={{ textAlign: 'center' }}>
@@ -306,14 +462,51 @@ export default function Hunt() {
   )
 }
 
-function Step({ label, sub, done, onPress, last }: { label: string; sub: string; done?: boolean; onPress?: () => void; last?: boolean }) {
+function Step({
+  label,
+  sub,
+  done,
+  onPress,
+  last,
+}: {
+  label: string
+  sub: string
+  done?: boolean
+  onPress?: () => void
+  last?: boolean
+}) {
   return (
     <Pressable onPress={onPress} disabled={!onPress} style={{ flexDirection: 'row', gap: 12 }}>
       <View style={{ alignItems: 'center', width: 26 }}>
-        <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: done ? C.orange : C.line, alignItems: 'center', justifyContent: 'center' }}>
-          {done ? <Icon name="check" size={14} color="#fff" /> : <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.faint }} />}
+        <View
+          style={{
+            width: 26,
+            height: 26,
+            borderRadius: 13,
+            backgroundColor: done ? C.orange : C.line,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          {done ? (
+            <Icon name="check" size={14} color="#fff" />
+          ) : (
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.faint }} />
+          )}
         </View>
-        {!last && <View style={{ flex: 1, minHeight: 18, width: 0, borderLeftWidth: 2, borderStyle: 'dashed', borderColor: done ? C.orange : C.faint, marginVertical: 3 }} />}
+        {!last && (
+          <View
+            style={{
+              flex: 1,
+              minHeight: 18,
+              width: 0,
+              borderLeftWidth: 2,
+              borderStyle: 'dashed',
+              borderColor: done ? C.orange : C.faint,
+              marginVertical: 3,
+            }}
+          />
+        )}
       </View>
       <View style={{ flex: 1, paddingBottom: last ? 0 : 12, paddingTop: 2 }}>
         <T w="s" size={14}>
