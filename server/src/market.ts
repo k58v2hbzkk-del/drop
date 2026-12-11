@@ -73,13 +73,13 @@ const fmtUsd = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : n >= 1e3
 /** Can this token be dropped? Checked with Coingecko's onchain data before anyone can fund a drop with it. */
 // Token-2022 features that could stop a claim or let someone take the tokens back out of a drop.
 const RISKY_EXTENSIONS: Record<string, string> = {
-  transferHook: 'runs custom code on every transfer',
-  transferFeeConfig: 'takes a fee on every transfer',
-  permanentDelegate: 'someone can move anyone\'s tokens',
-  nonTransferable: "can't be sent",
-  defaultAccountState: 'new holders start frozen',
-  pausableConfig: 'transfers can be paused',
-  confidentialTransferMint: 'balances can be hidden',
+  transferHook: 'Runs custom code on every transfer',
+  transferFeeConfig: 'Takes a fee on every transfer',
+  permanentDelegate: "Someone can move anyone's tokens",
+  nonTransferable: "Can't be sent to anyone",
+  defaultAccountState: 'New holders start frozen',
+  pausableConfig: 'Transfers can be paused',
+  confidentialTransferMint: 'Balances can be hidden',
 }
 
 export async function safetyOf(mint: string): Promise<Safety> {
@@ -111,7 +111,7 @@ export async function safetyOf(mint: string): Promise<Safety> {
   if (!chain) checks.push({ label: 'Real token', ok: false, detail: "Couldn't read this token on Solana" })
   else {
     const risky = chain.extensions.filter((e) => RISKY_EXTENSIONS[e])
-    checks.push({ label: 'Plain transfers', ok: risky.length === 0 || trusted, detail: risky.length ? `This token ${RISKY_EXTENSIONS[risky[0]]}` : 'No transfer tricks' })
+    checks.push({ label: 'Plain transfers', ok: risky.length === 0 || trusted, detail: risky.length ? RISKY_EXTENSIONS[risky[0]] : 'No transfer tricks' })
   }
   return {
     ok: checks.every((c) => c.ok),
@@ -186,7 +186,7 @@ export async function searchTokens(query: string): Promise<TokenHit[]> {
     // Keep the pool numbers if this call fails; the safety check still runs before any drop.
   }
   return hits
-    .filter((h) => h.liquidityUsd >= 1000)
+    .filter((h) => h.liquidityUsd >= 10_000)
     .sort((x, y) => Number(!!y.listed) - Number(!!x.listed) || y.liquidityUsd - x.liquidityUsd)
     .slice(0, 20)
 }

@@ -51,7 +51,7 @@ SPOT_TEXT=$(texts); echo "make: $SPOT_TEXT"
 up; sleep 1
 # Smallest amount chip, then top up with test SOL if needed, then drop.
 dump; CHIP=$(tr '>' '\n' < /tmp/ui.xml | grep -oE 'text="(NGN|₦|\$)[^"]*"' | head -1); echo "chip $CHIP"
-stapre '[₦$][0-9,.]+|NGN ?[0-9,.]+' ; sleep 2
+stapre '\$5\.00' ; sleep 2; echo "amount: $(texts | grep -oE '"= [^"]*"')"
 up
 for t in 1 2 3; do if stapre "Get free test SOL"; then sleep 25; texts | grep -q "faucet is busy" || break; sleep 40; else break; fi; done
 stapre "A hint, e.g. under the big mango tree[^\"]*" && { sleep 1; adb shell input text "e2e%stest"; sleep 1; kbd; }
@@ -99,7 +99,7 @@ adb shell input swipe 540 600 540 1600 300; sleep 1
 if tapre "Connect wallet"; then wallet approve; sleep 5; fi
 alive "mainnet connect"; echo "me mainnet: $(texts)"
 adb shell input tap $PX $PY; sleep 6; alive "make mainnet"
-up; stapre '[₦$][0-9,.]+|NGN ?[0-9,.]+'; sleep 2; up
+totop; up; stapre '\$5\.00'; sleep 2; echo "amount: $(texts | grep -oE '"= [^"]*"')"; up
 if stapre "Drop [^\"]*[0-9][^\"]*"; then wallet decline; sleep 6; fi
 alive "mainnet drop declined"; echo "make mainnet after: $(texts)"; shot mainnet-declined
 
