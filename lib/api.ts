@@ -2,7 +2,7 @@ import Constants from 'expo-constants'
 
 // The app only knows the server's URL. The Coingecko key lives on the server and never ships in the APK.
 export const API_URL: string =
-  (process.env.EXPO_PUBLIC_API_URL as string | undefined) ?? (Constants.expoConfig?.extra?.apiUrl as string | undefined) ?? 'https://drop-api.onrender.com'
+  (process.env.EXPO_PUBLIC_API_URL as string | undefined) ?? (Constants.expoConfig?.extra?.apiUrl as string | undefined) ?? 'https://drop-api-qpbl.onrender.com'
 
 export type Net = 'devnet' | 'mainnet'
 

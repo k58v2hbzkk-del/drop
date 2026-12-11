@@ -71,7 +71,7 @@
       "typedRoutes": true
     },
     "extra": {
-      "apiUrl": "https://drop-api.onrender.com"
+      "apiUrl": "https://drop-api-qpbl.onrender.com"
     }
   }
 }

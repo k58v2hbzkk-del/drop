@@ -19,7 +19,7 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     env:
-      EXPO_PUBLIC_API_URL: https://drop-api.onrender.com
+      EXPO_PUBLIC_API_URL: https://drop-api-qpbl.onrender.com
       NODE_OPTIONS: --max-old-space-size=6144
     steps:
       - uses: actions/checkout@v4
