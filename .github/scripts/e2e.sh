@@ -50,6 +50,9 @@ tabs() {
 }
 launch() { adb shell am force-stop $APP; adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 18; tabs; }
 up() { adb shell input swipe 540 1500 540 500 300; sleep 1; }
+stap() { # tap, scrolling down the page up to 4 times to find it
+  for i in 1 2 3 4 5; do tapre "$1" && return 0; up; done; return 1
+}
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
 
 echo "===== 1. Test mode, connect wallet"
@@ -63,7 +66,7 @@ waitfor "Wallet" 15; shot me-connected
 echo "===== 2. Reopen the app with the wallet saved (this broke Claim, Me and +)"
 launch; alive relaunch
 adb shell input tap $MX $MY; sleep 5; alive "Me after relaunch"; waitfor "Wallet" 12; shot me-after-relaunch
-adb shell input tap $PX $PY; sleep 5; alive "+ after relaunch"; waitfor "Where should it go\?" 12
+adb shell input tap $PX $PY; sleep 5; alive "+ after relaunch"; up; up; waitfor "Where should it go\?" 12
 adb shell input tap $HX $HY; sleep 5; alive "Hunt after relaunch"; waitfor "Money hidden near you" 12
 
 echo "===== 3. Switch modes back and forth"
@@ -81,7 +84,7 @@ adb shell input keyevent KEYCODE_BACK; sleep 3; alive "map back"
 
 echo "===== 5. Make a drop at a spot picked on the map (test mode)"
 adb shell input tap $PX $PY; sleep 5
-tapre "Pick on map"; sleep 25; alive picker; shot picker
+stapre "Pick on map"; sleep 25; alive picker; shot picker
 # Search Abuja, then tap in to street level.
 tapre "Search a country, state, LGA or street" || adb shell input tap 600 200
 sleep 1; adb shell input text "Wuse%sAbuja"; sleep 6; echo "search: $(texts)"; shot search
@@ -98,12 +101,12 @@ SPOT_TEXT=$(texts); echo "make: $SPOT_TEXT"
 up; sleep 1
 # Smallest amount chip, then top up with test SOL if needed, then drop.
 dump; CHIP=$(tr '>' '\n' < /tmp/ui.xml | grep -oE 'text="(NGN|₦|\$)[^"]*"' | head -1); echo "chip $CHIP"
-tapre "₦[0-9,.]+|\\$[0-9,.]+|NGN ?[0-9,.]+" ; sleep 2
+stapre "₦[0-9,.]+|\\$[0-9,.]+|NGN ?[0-9,.]+" ; sleep 2
 up
-if tapre "Get free test SOL"; then sleep 25; fi
-tapre "A hint, e.g. under the big mango tree.*" && { sleep 1; adb shell input text "e2e%stest"; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+if stapre "Get free test SOL"; then sleep 25; fi
+stapre "A hint, e.g. under the big mango tree.*" && { sleep 1; adb shell input text "e2e%stest"; adb shell input keyevent KEYCODE_BACK; sleep 1; }
 echo "before drop: $(texts)"; shot make-ready
-if tapre "Drop .*[0-9].*"; then
+if stapre "Drop .*[0-9].*"; then
   wallet approve
   waitfor "Dropped\\." 90 && DROPPED=1; shot dropped
   alive "make a drop"
@@ -136,8 +139,8 @@ adb shell input swipe 540 600 540 1600 300; sleep 1
 if tapre "Connect wallet"; then wallet approve; sleep 5; fi
 alive "mainnet connect"; echo "me mainnet: $(texts)"
 adb shell input tap $PX $PY; sleep 6; alive "make mainnet"
-up; tapre "₦[0-9,.]+|\\$[0-9,.]+|NGN ?[0-9,.]+"; sleep 2; up
-if tapre "Drop .*[0-9].*"; then wallet decline; sleep 6; fi
+up; stapre "₦[0-9,.]+|\\$[0-9,.]+|NGN ?[0-9,.]+"; sleep 2; up
+if stapre "Drop .*[0-9].*"; then wallet decline; sleep 6; fi
 alive "mainnet drop declined"; echo "make mainnet after: $(texts)"; shot mainnet-declined
 # Back to test mode so the next run starts clean.
 adb shell input tap $MX $MY; sleep 3; up; tapre "Test mode"
